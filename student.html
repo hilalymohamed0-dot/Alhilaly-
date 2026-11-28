@@ -6,6 +6,8 @@
 <meta name="theme-color" content="#1a6f6f">
 <title>معهد الهلالي - الطالب</title>
 <link rel="icon" href="icon-192.png">
+<link rel="manifest" href="manifest-student.json">
+<link rel="apple-touch-icon" href="icon-192.png">
 <style>
 :root{--teal:#1a6f6f;--gold:#c9a227;--cream:#faf6ea;--ink:#23312f;--line:#e4dcc2}
 *{box-sizing:border-box}
@@ -58,6 +60,7 @@ select{font:inherit;padding:8px;border-radius:10px;border:1px solid #cfc7ae;back
 
 <script>
 (function () {
+  try { if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(function () {}); } catch (e) {}
   var FB_VER = '10.12.2';
   var STAFF = ['admin@alhilali.app', 'teacher1@alhilali.app'];
   var app = document.getElementById('app'), hsub = document.getElementById('hsub');
