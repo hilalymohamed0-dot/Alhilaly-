@@ -1,0 +1,203 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#1a6f6f">
+<title>معهد الهلالي - الطالب</title>
+<link rel="icon" href="icon-192.png">
+<style>
+:root{--teal:#1a6f6f;--gold:#c9a227;--cream:#faf6ea;--ink:#23312f;--line:#e4dcc2}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{font-family:system-ui,-apple-system,"Segoe UI",Tahoma,Arial,sans-serif;background:var(--cream);color:var(--ink);padding-bottom:30px}
+header{background:linear-gradient(135deg,var(--teal),#14595a);color:#fff;padding:14px 16px;padding-top:calc(14px + env(safe-area-inset-top,0px));display:flex;align-items:center;gap:12px;border-bottom:4px solid var(--gold)}
+header img{width:46px;height:46px;border-radius:10px;background:#fff;object-fit:contain}
+header h1{margin:0;font-size:18px}
+header span{font-size:13px;opacity:.9}
+main{padding:14px;max-width:640px;margin:0 auto}
+.card{background:#fff;border:1px solid var(--line);border-radius:14px;padding:14px;margin-bottom:12px;box-shadow:0 1px 3px rgba(0,0,0,.05)}
+.name{font-weight:bold;font-size:16px}
+.sub{font-size:13px;color:#667}
+input{width:100%;padding:12px;border-radius:10px;border:1px solid #cfc7ae;font:inherit;margin-top:8px;background:#fff;direction:ltr;text-align:left}
+button{font:inherit;cursor:pointer}
+.btn{background:var(--teal);color:#fff;border:0;border-radius:10px;padding:12px 16px;width:100%;margin-top:12px;font-weight:bold}
+.btn.alt{background:#fff;color:var(--teal);border:1px solid var(--teal)}
+nav{display:flex;gap:6px;margin-bottom:12px}
+nav button{flex:1;padding:10px 4px;border-radius:10px;border:1px solid var(--line);background:#fff;color:var(--ink)}
+nav button.on{background:var(--teal);color:#fff;border-color:var(--teal)}
+.boxes{display:flex;gap:8px}
+.box{flex:1;border:1px solid var(--line);border-radius:12px;padding:10px 4px;text-align:center;background:#fff}
+.box b{display:block;font-size:22px}
+.box small{color:#667;font-size:12px}
+.bar{height:8px;background:#eee;border-radius:6px;overflow:hidden;margin-top:8px}
+.bar i{display:block;height:100%;background:var(--gold)}
+.day{display:inline-block;direction:ltr;margin:0 0 6px 6px;padding:3px 9px;border-radius:8px;font-size:13px;border:1px solid}
+.day.p{color:#1a8a5a;border-color:#1a8a5a;background:#eef8f2}
+.day.l{color:#b8860b;border-color:#b8860b;background:#fbf5e3}
+.day.a{color:#c0392b;border-color:#c0392b;background:#fdeeed}
+table{width:100%;border-collapse:collapse;font-size:13px}
+th,td{border:1px solid var(--line);padding:6px 4px;text-align:center}
+th{background:#f3ead0}
+td.nm{text-align:right;white-space:nowrap;font-weight:bold}
+td.ls{text-align:right;line-height:1.7}
+.low{color:#c0392b}
+.err{color:#c0392b;font-size:14px;margin-top:10px;min-height:20px}
+.empty{text-align:center;color:#667;padding:30px 10px}
+select{font:inherit;padding:8px;border-radius:10px;border:1px solid #cfc7ae;background:#fff}
+.row{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.scroll{overflow-x:auto}
+</style>
+</head>
+<body>
+<header>
+  <img src="icon-192.png" alt="">
+  <div><h1>معهد الهلالي</h1><span id="hsub">بوابة الطالب</span></div>
+</header>
+<main id="app"><div class="empty">جارٍ التحميل...</div></main>
+
+<script>
+(function () {
+  var FB_VER = '10.12.2';
+  var STAFF = ['admin@alhilali.app', 'teacher1@alhilali.app'];
+  var app = document.getElementById('app'), hsub = document.getElementById('hsub');
+  var G = null, FS = null, AUTH = null, MA = null, FSM = null;
+  var data = null, tab = 'at', month = '', err = '', busy = false, unsub = null;
+
+  function esc(s) { return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
+  function money(n) { return Math.round(n || 0).toString().replace(/\B(?=(\d{3})+(?!\d))/g, ',') + ' ل.س'; }
+  function digitsOnly(s) { return String(s || '').replace(/[٠-٩]/g, function (c) { return c.charCodeAt(0) - 1632; }); }
+
+  function loginView() {
+    return '<div class="card"><div class="name">تسجيل دخول الطالب</div>' +
+      '<div class="sub" style="margin-top:4px">أدخل الكود وكلمة السر اللذين أرسلتهما الإدارة.</div>' +
+      '<input id="code" placeholder="الكود (مثال: t12)" autocapitalize="none" autocomplete="username">' +
+      '<input id="pw" type="password" placeholder="كلمة السر" autocomplete="current-password">' +
+      '<div class="err" id="err">' + esc(err) + '</div>' +
+      '<button class="btn" id="go"' + (busy ? ' disabled' : '') + '>' + (busy ? 'جارٍ الدخول...' : 'دخول') + '</button></div>';
+  }
+
+  function attView() {
+    var d = data;
+    var months = {};
+    d.at.forEach(function (x) { months[x[0].slice(0, 7)] = 1; });
+    var ml = Object.keys(months).sort().reverse();
+    if (!month || !months[month]) month = ml[0] || '';
+    var h = '<div class="card"><div class="name">الحضور الكلي</div><div class="boxes" style="margin-top:10px">' +
+      '<div class="box"><b style="color:#1a8a5a">' + d.p + '</b><small>حاضر</small></div>' +
+      '<div class="box"><b style="color:#b8860b">' + d.l + '</b><small>متأخر</small></div>' +
+      '<div class="box"><b style="color:#c0392b">' + d.a + '</b><small>غائب</small></div>' +
+      '<div class="box"><b style="color:var(--teal)">' + d.pc + '%</b><small>النسبة</small></div></div>' +
+      '<div class="bar"><i style="width:' + d.pc + '%"></i></div></div>';
+    if (!ml.length) return h + '<div class="empty">لا توجد بيانات حضور بعد</div>';
+    h += '<div class="card"><div class="row"><div class="name">تفاصيل الشهر</div><select id="mon">' +
+      ml.map(function (m) { return '<option value="' + m + '"' + (m === month ? ' selected' : '') + '>' + m + '</option>'; }).join('') + '</select></div>';
+    var names = { p: 'حاضر', l: 'متأخر', a: 'غائب' };
+    [['a', 'أيام الغياب'], ['l', 'أيام التأخر'], ['p', 'أيام الحضور']].forEach(function (k) {
+      var list = d.at.filter(function (x) { return x[0].slice(0, 7) === month && x[1] === k[0]; });
+      h += '<div style="margin-top:12px"><div class="sub" style="margin-bottom:6px"><b>' + k[1] + ' (' + list.length + ')</b></div>' +
+        (list.length ? list.map(function (x) { return '<span class="day ' + k[0] + '" title="' + names[k[0]] + '">' + x[0].slice(5) + '</span>'; }).join('') : '<span class="sub">لا يوجد</span>') + '</div>';
+    });
+    return h + '</div>';
+  }
+
+  function marksView() {
+    var d = data;
+    if (!d.mk.length) return '<div class="empty">لا توجد علامات مسجلة بعد</div>';
+    var rows = d.mk.map(function (r) {
+      return '<tr><td class="nm">' + esc(r.s) + '</td><td class="ls">' + r.e.map(function (x) { return esc(x.t) + ' (' + esc(x.d) + '): <b>' + x.v + '</b> / ' + x.m; }).join('<br>') +
+        '</td><td><b class="' + (r.av < 50 ? 'low' : '') + '">' + r.av + '%</b></td><td>' + esc(r.rk) + '</td></tr>';
+    }).join('');
+    var g = d.g || {};
+    return '<div class="card scroll"><div class="name" style="margin-bottom:8px">العلامات</div><table><thead><tr><th>المادة</th><th>الامتحانات</th><th>المتوسط</th><th>الترتيب</th></tr></thead><tbody>' + rows +
+      (g.av !== null && g.av !== undefined ? '<tr><td class="nm">المعدل العام</td><td></td><td><b class="' + (g.av < 50 ? 'low' : '') + '">' + g.av + '%</b></td><td><b>' + esc(g.rk) + '</b></td></tr>' : '') +
+      '</tbody></table></div>';
+  }
+
+  function feeView() {
+    var f = data.fee || {};
+    if (!f.t) return '<div class="empty">لم تُسجَّل رسوم لهذا الطالب بعد</div>';
+    var pc = Math.min(100, Math.round((f.paid || 0) * 100 / f.t));
+    var h = '<div class="card"><div class="name">الأقساط</div><div class="boxes" style="margin-top:10px">' +
+      '<div class="box"><b style="font-size:15px">' + money(f.t) + '</b><small>الكلي</small></div>' +
+      '<div class="box"><b style="font-size:15px;color:#1a8a5a">' + money(f.paid) + '</b><small>المدفوع</small></div>' +
+      '<div class="box"><b style="font-size:15px;color:#c0392b">' + money(f.left) + '</b><small>المتبقي</small></div></div>' +
+      '<div class="bar"><i style="width:' + pc + '%"></i></div></div>';
+    if (f.pays && f.pays.length) {
+      h += '<div class="card"><div class="name">الدفعات</div>' + f.pays.map(function (p) {
+        return '<div class="row" style="margin-top:8px"><span dir="ltr">' + esc(p.d) + '</span><b>' + money(p.a) + '</b></div>';
+      }).join('') + '</div>';
+    }
+    return h;
+  }
+
+  function mainView() {
+    var d = data;
+    function n(k, t) { return '<button class="' + (tab === k ? 'on' : '') + '" data-t="' + k + '">' + t + '</button>'; }
+    var v = tab === 'at' ? attView() : tab === 'mk' ? marksView() : feeView();
+    return '<div class="card"><div class="name">' + esc(d.name) + '</div><div class="sub">' + esc(d.cls) + (d.upd ? ' · آخر تحديث: <span dir="ltr">' + esc(d.upd) + '</span>' : '') + '</div></div>' +
+      '<nav>' + n('at', 'الحضور') + n('mk', 'العلامات') + n('fe', 'الأقساط') + '</nav>' + v +
+      '<button class="btn alt" id="out">تسجيل الخروج</button>';
+  }
+
+  function render() {
+    if (!AUTH) { app.innerHTML = '<div class="empty">جارٍ التحميل...</div>'; return; }
+    app.innerHTML = data ? mainView() : (AUTH.currentUser ? '<div class="empty">جارٍ تحميل بياناتك...</div>' : loginView());
+    hsub.textContent = data ? 'بوابة الطالب' : 'تسجيل الدخول';
+  }
+
+  function stopWatch() { if (unsub) { unsub(); unsub = null; } }
+  function watch(code) {
+    stopWatch();
+    unsub = FSM.onSnapshot(FSM.doc(FS, 'portal', code), function (sn) {
+      if (!sn.exists()) { data = null; err = 'لا توجد بيانات منشورة لحسابك بعد. تواصل مع الإدارة.'; MA.signOut(AUTH); return; }
+      try { data = JSON.parse(sn.data().j); } catch (e) { data = null; }
+      render();
+    }, function (e) { console.log(e); err = 'تعذّر تحميل البيانات.'; data = null; render(); });
+  }
+
+  function doLogin() {
+    var code = digitsOnly(document.getElementById('code').value).trim().toLowerCase().replace(/\s+/g, '');
+    var pw = digitsOnly(document.getElementById('pw').value).trim();
+    if (!code || !pw) { err = 'اكتب الكود وكلمة السر.'; render(); return; }
+    busy = true; err = ''; render();
+    MA.signInWithEmailAndPassword(AUTH, code + '@alhilali.app', pw).then(function () { busy = false; }, function (e) {
+      busy = false;
+      var c = (e && e.code) || '';
+      err = (c === 'auth/network-request-failed') ? 'لا يوجد اتصال بالإنترنت.' : (c === 'auth/too-many-requests') ? 'محاولات كثيرة، انتظر قليلاً ثم أعد المحاولة.' : 'الكود أو كلمة السر غير صحيحة.';
+      render();
+    });
+  }
+
+  app.addEventListener('click', function (ev) {
+    var t = ev.target.closest('button'); if (!t) return;
+    if (t.id === 'go') doLogin();
+    else if (t.id === 'out') { stopWatch(); data = null; MA.signOut(AUTH); }
+    else if (t.dataset.t) { tab = t.dataset.t; render(); }
+  });
+  app.addEventListener('change', function (ev) { if (ev.target.id === 'mon') { month = ev.target.value; render(); } });
+  app.addEventListener('keydown', function (ev) { if (ev.key === 'Enter' && ev.target.id === 'pw') doLogin(); });
+
+  var base = 'https://www.gstatic.com/firebasejs/' + FB_VER + '/';
+  fetch('firebase-config.json', { cache: 'no-store' })
+    .then(function (r) { if (!r.ok) throw new Error('config'); return r.json(); })
+    .then(function (cfg) {
+      return Promise.all([import(base + 'firebase-app.js'), import(base + 'firebase-firestore.js'), import(base + 'firebase-auth.js')]).then(function (m) {
+        var a = m[0].initializeApp(cfg);
+        FSM = m[1]; MA = m[2]; AUTH = MA.getAuth(a);
+        try { FS = FSM.initializeFirestore(a, { localCache: FSM.persistentLocalCache({ tabManager: FSM.persistentMultipleTabManager() }) }); } catch (e) { FS = FSM.getFirestore(a); }
+        MA.onAuthStateChanged(AUTH, function (u) {
+          if (!u) { stopWatch(); data = null; render(); return; }
+          var em = String(u.email || '').toLowerCase();
+          if (STAFF.indexOf(em) >= 0) { err = 'هذا التطبيق للطلاب فقط. استخدم تطبيق الإدارة.'; MA.signOut(AUTH); return; }
+          watch(em.split('@')[0]);
+          render();
+        });
+        render();
+      });
+    })
+    .catch(function (e) { console.log(e); app.innerHTML = '<div class="card"><div class="name">تعذّر الاتصال</div><div class="sub">تأكد من الإنترنت ثم أعد فتح الصفحة.</div></div>'; });
+})();
+</script>
+</body>
+</html>

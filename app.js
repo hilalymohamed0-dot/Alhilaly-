@@ -16,7 +16,7 @@
   else if (!db.subjects.length && DEFKEYS.length && !db.marks.length) db.subjects = DEFKEYS.slice();
   if (!db.maxes) db.maxes = {};
   db.subjects.forEach(function (s) { if (db.maxes[s] === undefined && DEF[s] !== undefined) db.maxes[s] = DEF[s]; });
-  function save() { try { localStorage.setItem(KEY, JSON.stringify(db)); } catch (e) {} pushSync(); }
+  function save() { try { localStorage.setItem(KEY, JSON.stringify(db)); } catch (e) {} pushSync(); schedulePortal(); }
   function esc(s) { return String(s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
   function today() { var d = new Date(); return new Date(d - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10); }
   function digits(s) { return String(s || '').replace(/[٠-٩]/g, function (c) { return c.charCodeAt(0) - 1632; }).replace(/\D/g, ''); }
@@ -656,16 +656,135 @@
     exTitle = ''; draft = {};
   }
 
+  // ===== بوابة الطلاب (حسابات الطلاب ونشر بياناتهم) =====
+  var ptBusy = false, ptTimer = 0;
+  function hashStr(s) { var h = 5381; for (var i = 0; i < s.length; i++) h = ((h << 5) + h + s.charCodeAt(i)) | 0; return String(h); }
+  function portalData(s) {
+    var at = [], p = 0, l = 0, a = 0;
+    Object.keys(db.att).sort().forEach(function (d) {
+      var v = (db.att[d] || {})[s.id];
+      if (v === 'p' || v === 'l' || v === 'a') { at.push([d, v]); if (v === 'p') p++; else if (v === 'l') l++; else a++; }
+    });
+    var t = p + l + a, mk = [];
+    db.subjects.forEach(function (sj) {
+      var ex = db.marks.filter(function (m) { return m.subj === sj && m.scores[s.id] !== undefined; })
+        .sort(function (x, y) { return x.date < y.date ? -1 : 1; });
+      if (!ex.length) return;
+      mk.push({ s: sj, e: ex.map(function (m) { return { t: m.title, d: m.date, v: m.scores[s.id], m: m.max }; }), av: subjAvg(s.id, sj), rk: rk(subjRank(s.id, sj)) });
+    });
+    return {
+      v: 1, name: s.name, cls: TITLE, upd: today(), at: at, p: p, l: l, a: a, pc: t ? Math.round((p + l) / t * 100) : 0,
+      mk: mk, g: { av: genAvg(s.id), rk: rk(genRank(s.id)) },
+      fee: { t: s.fee || 0, paid: feePaid(s), left: feeLeft(s), pays: feePays(s).map(function (x) { return { d: x.d, a: x.a }; }) }
+    };
+  }
+  function publishPortal(force) {
+    if (!fs || !FX || !ready) return Promise.resolve(-1);
+    var key = 'hilaliportal_' + CLS, last = {};
+    try { last = JSON.parse(localStorage.getItem(key)) || {}; } catch (e) { last = {}; }
+    var ops = [], cur = {};
+    db.students.forEach(function (s) {
+      if (!s.code || !s.acc) return;
+      var j = JSON.stringify(portalData(s)), h = hashStr(j);
+      cur[s.code] = h;
+      if (force || last[s.code] !== h) ops.push({ c: s.code, j: j });
+    });
+    if (!ops.length) return Promise.resolve(0);
+    var chunks = [];
+    for (var i = 0; i < ops.length; i += 400) chunks.push(ops.slice(i, i + 400));
+    return Promise.all(chunks.map(function (ch) {
+      var b = FX.writeBatch(fs);
+      ch.forEach(function (o) { b.set(FX.doc(fs, 'portal', o.c), { j: o.j, u: Date.now() }); });
+      return b.commit();
+    })).then(function () {
+      try { localStorage.setItem(key, JSON.stringify(cur)); } catch (e) {}
+      return ops.length;
+    });
+  }
+  function schedulePortal() {
+    if (authState !== 'in' || !ready) return;
+    clearTimeout(ptTimer);
+    ptTimer = setTimeout(function () { publishPortal(false).catch(function (e) { console.log('portal', e); }); }, 6000);
+  }
+  function ptPublishBtn() {
+    publishPortal(true).then(function (n) {
+      alert(n < 0 ? 'الاتصال بالسحابة غير جاهز بعد، حاول بعد قليل.' : 'تم نشر بيانات ' + n + ' طالب.');
+    }, function (e) { alert('تعذّر النشر: ' + ((e && e.code) || e)); });
+  }
+  function mkUser(email, pw) {
+    var app2;
+    try { app2 = FB.app.getApp('hilali2'); } catch (e) { app2 = FB.app.initializeApp(FB.cfg, 'hilali2'); }
+    var a2 = FB.auth.getAuth(app2);
+    return FB.auth.createUserWithEmailAndPassword(a2, email, pw).then(function () { return FB.auth.signOut(a2); });
+  }
+  function ptCreate() {
+    if (ptBusy) return;
+    if (!FB || !ready) { alert('الاتصال غير جاهز بعد، حاول بعد قليل.'); return; }
+    var todo = db.students.filter(function (s) { return !s.acc; });
+    if (!todo.length) return;
+    if (!confirm('سيتم إنشاء حسابات لـ ' + todo.length + ' طالب. هل فعّلت Enable create في Firebase؟ متابعة؟')) return;
+    ptBusy = true;
+    var pre = IS9 ? 't' : IS_BAK ? 'b' : 'x', mx = 0, i = 0, ok = 0, errs = [], stop = '';
+    db.students.forEach(function (s) { if (s.code) { var n = parseInt(String(s.code).slice(1), 10) || 0; if (n > mx) mx = n; } });
+    function fin() {
+      ptBusy = false; render();
+      publishPortal(true).then(function () {}, function () {}).then(function () {
+        alert('تم إنشاء ' + ok + ' حساب.' + (stop ? '\n' + stop : '') + (errs.length ? '\nفشل ' + errs.length + ' حساب (' + errs[0] + ').' : ''));
+      });
+    }
+    function next() {
+      if (i >= todo.length || stop) return fin();
+      var s = todo[i++];
+      if (!s.code) {
+        mx++; s.code = pre + mx;
+        var u = new Uint32Array(1); crypto.getRandomValues(u);
+        s.pw = String(100000 + (u[0] % 900000));
+        save();
+      }
+      mkUser(s.code + '@alhilali.app', s.pw).then(function () { s.acc = 1; ok++; save(); next(); }, function (e) {
+        var c = (e && e.code) || '';
+        if (c === 'auth/email-already-in-use') { s.acc = 1; ok++; save(); next(); }
+        else if (c === 'auth/admin-restricted-operation' || c === 'auth/operation-not-allowed') {
+          stop = 'إنشاء الحسابات متوقف في Firebase. فعّل Authentication ← Settings ← User actions ← Enable create (sign-up) ثم أعد المحاولة.'; next();
+        } else { errs.push(c || 'خطأ'); next(); }
+      });
+    }
+    render(); next();
+  }
+  function ptSend(id) {
+    var s = db.students.filter(function (x) { return x.id === id; })[0];
+    if (!s || !s.code) return;
+    if (!s.phone) { alert('لا يوجد رقم لولي الأمر. أضفه من تبويب الطلاب.'); return; }
+    var url = new URL('student.html', location.href).href;
+    var msg = 'السلام عليكم ورحمة الله،\nبيانات دخول الطالب ' + s.name + ' إلى تطبيق معهد الهلالي:\nالكود: ' + s.code + '\nكلمة السر: ' + s.pw + '\nرابط الدخول:\n' + url + '\nيمكنكم متابعة الحضور والعلامات والأقساط.\nإدارة معهد الهلالي.';
+    window.open('https://wa.me/' + s.phone + '?text=' + encodeURIComponent(msg), '_blank');
+  }
+  function portalView() {
+    if (!db.students.length) return '<div class="empty">أضف الطلاب أولاً من تبويب الطلاب</div>';
+    var done = db.students.filter(function (s) { return s.code && s.acc; });
+    var todo = db.students.filter(function (s) { return !s.acc; });
+    var h = '<div class="card"><div class="name">بوابة الطلاب 📱</div><div class="sub" style="margin-top:6px;line-height:1.8">حسابات جاهزة: ' + done.length + ' من ' + db.students.length + ' طالب</div>' +
+      (todo.length ? '<button class="btn" data-a="ptcreate" style="margin-top:8px;width:100%"' + (ptBusy ? ' disabled' : '') + '>' + (ptBusy ? 'جارٍ الإنشاء...' : 'إنشاء حسابات ' + todo.length + ' طالب') + '</button>' : '') +
+      (done.length ? '<button class="btn" data-a="ptpub" style="margin-top:8px;width:100%">نشر بيانات الطلاب الآن</button>' : '') + '</div>';
+    if (todo.length) h += '<div class="card"><div class="sub" style="line-height:1.9;color:#b8860b">قبل الإنشاء: Firebase ← Authentication ← Settings ← User actions ← فعّل Enable create (sign-up) مؤقتاً، وبعد انتهاء الإنشاء أوقفه من جديد.</div></div>';
+    h += done.map(function (s) {
+      return '<div class="card"><div class="row"><div class="name">' + esc(s.name) + '</div></div>' +
+        '<div class="sub" style="margin-top:4px">الكود: <b dir="ltr">' + esc(s.code) + '</b> · كلمة السر: <b dir="ltr">' + esc(s.pw || '') + '</b></div>' +
+        '<button class="btn" data-a="ptsend" data-id="' + esc(s.id) + '" style="margin-top:8px">إرسال بيانات الدخول لولي الأمر</button></div>';
+    }).join('');
+    return h;
+  }
+
   function render() {
     if (authState !== 'in') { app.innerHTML = authView(); return; }
-    var v = tab === 'st' ? studentsView() : tab === 'at' ? attView() : tab === 'rp' ? repView() : tab === 'mk' ? marksView() : tab === 'fe' ? feesView() : tab === 'an' ? annView() : stuView();
+    var v = tab === 'st' ? studentsView() : tab === 'at' ? attView() : tab === 'rp' ? repView() : tab === 'mk' ? marksView() : tab === 'fe' ? feesView() : tab === 'an' ? annView() : tab === 'pt' ? portalView() : stuView();
     var ph = '';
     if (tab === 'rp') ph = printHead('تقرير الصف الشهري');
     else if (tab === 'sr' && curStudent()) ph = printHead('تقرير الطالب: ' + curStudent().name, false, stuAll ? 'كل المدة' : 'الشهر: ' + month);
     else if (tab === 'mk' && mkmode === 'rep') ph = printHead('تقرير العلامات', true);
     function n(k, t) { return '<button class="' + (tab === k ? 'on' : '') + '" data-a="tab" data-v="' + k + '">' + t + '</button>'; }
     app.innerHTML = '<header class="brand"><img src="icon-192.png" alt=""><div><h1>معهد الهلالي</h1><span>' + TITLE + cloudHTML() + '</span></div><a class="back" href="index.html">الرئيسية</a></header>' +
-      '<nav>' + n('st', 'الطلاب') + n('at', 'الحضور') + n('rp', 'التقرير') + n('sr', 'طالب') + n('mk', 'علامات') + n('fe', 'الأقساط') + n('an', 'إعلان') + '</nav>' + ph + v;
+      '<nav>' + n('st', 'الطلاب') + n('at', 'الحضور') + n('rp', 'التقرير') + n('sr', 'طالب') + n('mk', 'علامات') + n('fe', 'الأقساط') + n('an', 'إعلان') + n('pt', 'البوابة') + '</nav>' + ph + v;
   }
 
   function reportHTML(s, all) {
@@ -1001,6 +1120,9 @@
     if (a === 'logout') { doLogout(); return; }
     if (authState !== 'in') return;
     if ((a === 'del' || a === 'delmk' || a === 'delsub' || a === 'delpay' || a === 'restore') && !isAdmin) { alert('هذا الإجراء للإدارة فقط.'); return; }
+    if (a === 'ptcreate') { ptCreate(); return; }
+    if (a === 'ptpub') { ptPublishBtn(); return; }
+    if (a === 'ptsend') { ptSend(id); return; }
     if (a === 'wa') { sendWA(id); return; }
     if (a === 'wmk') { sendMarks(); return; }
     if (a === 'wawarn') { sendWarn(id); return; }
@@ -1160,7 +1282,7 @@
 
   // ===== المزامنة السحابية (Firestore) =====
   var FB_VER = '10.12.2', fs = null, FX = null, ready = false, syncState = '';
-  var authState = 'loading', isAdmin = false, curEmail = '', loginErr = '', loginEm = '', AU = null, ADMIN = 'admin@alhilali.app';
+  var authState = 'loading', isAdmin = false, curEmail = '', loginErr = '', loginEm = '', AU = null, ADMIN = 'admin@alhilali.app', STAFF = ['admin@alhilali.app', 'teacher1@alhilali.app'], FB = null;
   var legacy = null, legacyDone = true;
   function authView() {
     var head = '<header class="brand"><img src="icon-192.png" alt=""><div><h1>معهد الهلالي</h1><span>' + TITLE + '</span></div><a class="back" href="index.html">الرئيسية</a></header>';
@@ -1388,8 +1510,13 @@
         return Promise.all([import(base + 'firebase-app.js'), import(base + 'firebase-firestore.js'), import(base + 'firebase-auth.js')])
           .then(function (m) {
             var a = m[0].initializeApp(cfg), au = m[2].getAuth(a);
+            FB = { cfg: cfg, app: m[0], auth: m[2] };
             AU = { auth: au, mod: m[2] };
             m[2].onAuthStateChanged(au, function (u) {
+              if (u && STAFF.indexOf(String(u.email || '').toLowerCase()) < 0) {
+                m[2].signOut(au).then(function () { location.replace('student.html'); }, function () { location.replace('student.html'); });
+                return;
+              }
               if (u) {
                 curEmail = u.email || ''; isAdmin = curEmail.toLowerCase() === ADMIN; authState = 'in';
                 try { if (!fs) initSync(a, m[1]); } catch (e) { console.log('sync init', e); }
