@@ -17,6 +17,12 @@ header{background:linear-gradient(135deg,var(--teal),#14595a);color:#fff;padding
 header img{width:46px;height:46px;border-radius:10px;background:#fff;object-fit:contain}
 header h1{margin:0;font-size:18px}
 header span{font-size:13px;opacity:.9}
+#bell{margin-inline-start:auto;position:relative;background:rgba(255,255,255,.18);border:0;color:#fff;border-radius:12px;width:44px;height:44px;font-size:22px;display:none}
+#bb{position:absolute;top:-4px;inset-inline-start:-4px;background:#c0392b;color:#fff;border-radius:10px;min-width:20px;height:20px;font-size:12px;line-height:20px;padding:0 5px;display:none;font-weight:bold}
+.nrow{display:flex;gap:10px;align-items:flex-start;padding:10px 8px;border-radius:10px;border-bottom:1px solid var(--line)}
+.nrow.new{background:#fbf5e3;border:1px solid var(--gold)}
+.nrow .ic{font-size:20px}
+.nrow .tx{line-height:1.7;flex:1}
 main{padding:14px;max-width:640px;margin:0 auto}
 .card{background:#fff;border:1px solid var(--line);border-radius:14px;padding:14px;margin-bottom:12px;box-shadow:0 1px 3px rgba(0,0,0,.05)}
 .name{font-weight:bold;font-size:16px}
@@ -55,6 +61,7 @@ select{font:inherit;padding:8px;border-radius:10px;border:1px solid #cfc7ae;back
 <header>
   <img src="icon-192.png" alt="">
   <div><h1>معهد الهلالي</h1><span id="hsub">بوابة الطالب</span></div>
+  <button id="bell" aria-label="الإشعارات">🔔<b id="bb"></b></button>
 </header>
 <main id="app"><div class="empty">جارٍ التحميل...</div></main>
 
@@ -65,7 +72,7 @@ select{font:inherit;padding:8px;border-radius:10px;border:1px solid #cfc7ae;back
   var STAFF = ['admin@alhilali.app', 'teacher1@alhilali.app'];
   var app = document.getElementById('app'), hsub = document.getElementById('hsub');
   var G = null, FS = null, AUTH = null, MA = null, FSM = null;
-  var data = null, tab = 'at', month = '', err = '', busy = false, unsub = null;
+  var data = null, tab = 'at', month = '', err = '', busy = false, unsub = null, ucode = '', fresh = {};
 
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
   function money(n) { return Math.round(n || 0).toString().replace(/\B(?=(\d{3})+(?!\d))/g, ',') + ' ل.س'; }
@@ -134,10 +141,26 @@ select{font:inherit;padding:8px;border-radius:10px;border:1px solid #cfc7ae;back
     return h;
   }
 
+  function seenGet() { try { var v = localStorage.getItem('hl_seen_' + ucode); return v === null ? null : JSON.parse(v); } catch (e) { return null; } }
+  function seenSet(a) { try { localStorage.setItem('hl_seen_' + ucode, JSON.stringify(a.slice(-200))); } catch (e) {} }
+  function ntKeys() { return ((data && data.nt) || []).map(function (x) { return x.k; }); }
+  function unreadCount() {
+    var s = seenGet();
+    if (s === null) { seenSet(ntKeys()); return 0; }
+    return ((data && data.nt) || []).filter(function (x) { return s.indexOf(x.k) < 0; }).length;
+  }
+  function ntView() {
+    var nt = data.nt || [];
+    if (!nt.length) return '<div class="empty">لا توجد إشعارات بعد</div>';
+    return '<div class="card"><div class="name" style="margin-bottom:6px">🔔 الإشعارات</div>' + nt.map(function (x) {
+      return '<div class="nrow' + (fresh[x.k] ? ' new' : '') + '"><span class="ic">' + esc(x.i || '🔔') + '</span><div class="tx">' + esc(x.x) + (x.d ? '<div class="sub" dir="ltr" style="text-align:right">' + esc(x.d) + '</div>' : '') + '</div></div>';
+    }).join('') + '</div>';
+  }
+
   function mainView() {
     var d = data;
     function n(k, t) { return '<button class="' + (tab === k ? 'on' : '') + '" data-t="' + k + '">' + t + '</button>'; }
-    var v = tab === 'at' ? attView() : tab === 'mk' ? marksView() : feeView();
+    var v = tab === 'nt' ? ntView() : tab === 'at' ? attView() : tab === 'mk' ? marksView() : feeView();
     return '<div class="card"><div class="name">' + esc(d.name) + '</div><div class="sub">' + esc(d.cls) + (d.upd ? ' · آخر تحديث: <span dir="ltr">' + esc(d.upd) + '</span>' : '') + '</div></div>' +
       '<nav>' + n('at', 'الحضور') + n('mk', 'العلامات') + n('fe', 'الأقساط') + '</nav>' + v +
       '<button class="btn alt" id="out">تسجيل الخروج</button>';
@@ -145,13 +168,24 @@ select{font:inherit;padding:8px;border-radius:10px;border:1px solid #cfc7ae;back
 
   function render() {
     if (!AUTH) { app.innerHTML = '<div class="empty">جارٍ التحميل...</div>'; return; }
+    if (data && tab === 'nt') {
+      var sn0 = seenGet() || [];
+      (data.nt || []).forEach(function (x) { if (sn0.indexOf(x.k) < 0) fresh[x.k] = 1; });
+      seenSet(ntKeys());
+    }
+    var bl = document.getElementById('bell'), bb = document.getElementById('bb');
+    if (bl) {
+      bl.style.display = data ? 'block' : 'none';
+      var uc = data && tab !== 'nt' ? unreadCount() : 0;
+      bb.style.display = uc ? 'block' : 'none'; bb.textContent = uc > 9 ? '9+' : uc;
+    }
     app.innerHTML = data ? mainView() : (AUTH.currentUser ? '<div class="empty">جارٍ تحميل بياناتك...</div>' : loginView());
     hsub.textContent = data ? 'بوابة الطالب' : 'تسجيل الدخول';
   }
 
   function stopWatch() { if (unsub) { unsub(); unsub = null; } }
   function watch(code) {
-    stopWatch();
+    stopWatch(); ucode = code;
     unsub = FSM.onSnapshot(FSM.doc(FS, 'portal', code), function (sn) {
       if (!sn.exists()) { data = null; err = 'لا توجد بيانات منشورة لحسابك بعد. تواصل مع الإدارة.'; MA.signOut(AUTH); return; }
       try { data = JSON.parse(sn.data().j); } catch (e) { data = null; }
@@ -175,9 +209,10 @@ select{font:inherit;padding:8px;border-radius:10px;border:1px solid #cfc7ae;back
   app.addEventListener('click', function (ev) {
     var t = ev.target.closest('button'); if (!t) return;
     if (t.id === 'go') doLogin();
-    else if (t.id === 'out') { stopWatch(); data = null; MA.signOut(AUTH); }
-    else if (t.dataset.t) { tab = t.dataset.t; render(); }
+    else if (t.id === 'out') { stopWatch(); data = null; tab = 'at'; fresh = {}; MA.signOut(AUTH); }
+    else if (t.dataset.t) { tab = t.dataset.t; fresh = {}; render(); }
   });
+  document.getElementById('bell').addEventListener('click', function () { if (!data) return; tab = 'nt'; render(); window.scrollTo(0, 0); });
   app.addEventListener('change', function (ev) { if (ev.target.id === 'mon') { month = ev.target.value; render(); } });
   app.addEventListener('keydown', function (ev) { if (ev.key === 'Enter' && ev.target.id === 'pw') doLogin(); });
 

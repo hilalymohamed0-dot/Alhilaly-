@@ -15,6 +15,7 @@
   if (!db.subjects) db.subjects = DEFKEYS.slice();
   else if (!db.subjects.length && DEFKEYS.length && !db.marks.length) db.subjects = DEFKEYS.slice();
   if (!db.maxes) db.maxes = {};
+  if (!db.ann) db.ann = [];
   db.subjects.forEach(function (s) { if (db.maxes[s] === undefined && DEF[s] !== undefined) db.maxes[s] = DEF[s]; });
   function save() { try { localStorage.setItem(KEY, JSON.stringify(db)); } catch (e) {} pushSync(); schedulePortal(); }
   function esc(s) { return String(s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
@@ -449,9 +450,10 @@
       (annKind === 'hol' ? '<div class="sub" style="margin-top:8px">إلى تاريخ (اختياري)</div><input type="date" id="ad2" value="' + esc(annD2) + '">' : '') +
       '<button class="btn" data-a="anngen" style="margin-top:8px;width:100%">تعبئة الرسالة تلقائياً</button>' +
       '<textarea id="ax" placeholder="نص الإعلان... (يمكنك تعديله بحرية)" style="' + ta + ';min-height:130px">' + esc(annText) + '</textarea></div>';
-    if (!annText.trim()) return h;
+    if (!annText.trim()) return h + annPubList();
     var wp = db.students.filter(function (s) { return s.phone; }), np = db.students.filter(function (s) { return !s.phone; });
     var sent = annSent(), done = wp.filter(function (s) { return sent[s.id]; }).length, nx = annNext();
+    h += '<div class="card"><div class="name">تطبيق الطلاب 🔔</div><div class="sub" style="margin-top:6px">انشر هذا الإعلان كإشعار يظهر عند الطلاب في تطبيقهم.</div><button class="btn" data-a="annpub" style="margin-top:8px;width:100%">نشر الإعلان في تطبيق الطلاب</button></div>';
     h += '<div class="card"><div class="name">معاينة الرسالة</div><div class="sub" style="margin-top:6px;line-height:1.8">' + noteHtml(annMsg(db.students[0])) + '</div></div>';
     h += '<div class="card"><div class="name">الإرسال</div><div class="sub">تم الإرسال لـ ' + done + ' من ' + wp.length + ' ولي أمر</div>' +
       '<div class="bar"><i style="width:' + (wp.length ? Math.round(done * 100 / wp.length) : 0) + '%"></i></div>' +
@@ -459,6 +461,17 @@
       (nx ? '<button class="btn" data-a="annnext" style="width:100%">إرسال إلى: ' + esc(nx.name) + '</button>' : '<div class="sub" style="color:#1a8a5a">✓ تم الإرسال للجميع</div>') +
       (done ? '<button class="btn x" data-a="annreset" style="margin-top:8px">إعادة الإرسال من البداية</button>' : '') + '</div>' +
       (np.length ? '<div class="sub" style="margin-top:8px;color:#c0392b">بلا رقم ولي أمر (' + np.length + '): ' + np.map(function (s) { return esc(s.name); }).join('، ') + '</div>' : '') + '</div>';
+    return h + annPubList();
+  }
+
+  function annPubList() {
+    var h = '';
+    if ((db.ann || []).length) {
+      h += '<div class="card"><div class="name">الإعلانات المنشورة في تطبيق الطلاب</div>' + db.ann.slice().reverse().slice(0, 10).map(function (n) {
+        var kk = ANK[n.k] || ANK.alert;
+        return '<div class="row" style="margin-top:8px;gap:8px"><div class="sub" style="line-height:1.7;flex:1">' + kk.i + ' ' + esc(n.t.length > 90 ? n.t.slice(0, 90) + '...' : n.t) + '<br><span dir="ltr">' + esc(n.d || '') + '</span></div><button class="btn x" data-a="anndel" data-id="' + esc(n.id) + '" style="width:auto;margin:0;padding:6px 10px">حذف</button></div>';
+      }).join('') + '</div>';
+    }
     return h;
   }
 
@@ -665,7 +678,24 @@
       var v = (db.att[d] || {})[s.id];
       if (v === 'p' || v === 'l' || v === 'a') { at.push([d, v]); if (v === 'p') p++; else if (v === 'l') l++; else a++; }
     });
-    var t = p + l + a, mk = [];
+    var t = p + l + a, mk = [], nts = [];
+    at.slice(-40).forEach(function (x) {
+      if (x[1] === 'a') nts.push({ w: Date.parse(x[0] + 'T12:00:00') || 0, k: 'at:' + x[0] + ':a', i: '🔴', x: 'تم تسجيل غياب بتاريخ ' + x[0], d: x[0] });
+      else if (x[1] === 'l') nts.push({ w: Date.parse(x[0] + 'T12:00:00') || 0, k: 'at:' + x[0] + ':l', i: '🟡', x: 'تم تسجيل تأخر بتاريخ ' + x[0], d: x[0] });
+    });
+    db.marks.forEach(function (m) {
+      if (m.scores[s.id] === undefined) return;
+      nts.push({ w: parseInt(String(m.id).replace(/\D/g, ''), 10) || Date.parse((m.date || '') + 'T12:00:00') || 0, k: 'mk:' + m.id, i: '📝', x: 'علامة جديدة في ' + m.subj + ' (' + m.title + '): ' + m.scores[s.id] + ' / ' + m.max, d: m.date || '' });
+    });
+    feePays(s).forEach(function (x) {
+      nts.push({ w: Date.parse(x.d + 'T12:00:00') || 0, k: 'fe:' + x.d + ':' + x.a, i: '💰', x: 'تم تسجيل دفعة بمبلغ ' + money(x.a), d: x.d });
+    });
+    (db.ann || []).forEach(function (n) {
+      var kk = ANK[n.k] || ANK.alert;
+      nts.push({ w: n.ts || 0, k: 'an:' + n.id, i: kk.i, x: kk.t + ': ' + n.t, d: n.d || '' });
+    });
+    nts.sort(function (x, y) { return y.w - x.w; });
+    nts = nts.slice(0, 30).map(function (n) { return { k: n.k, i: n.i, x: n.x, d: n.d }; });
     db.subjects.forEach(function (sj) {
       var ex = db.marks.filter(function (m) { return m.subj === sj && m.scores[s.id] !== undefined; })
         .sort(function (x, y) { return x.date < y.date ? -1 : 1; });
@@ -674,7 +704,7 @@
     });
     return {
       v: 1, name: s.name, cls: TITLE, upd: today(), at: at, p: p, l: l, a: a, pc: t ? Math.round((p + l) / t * 100) : 0,
-      mk: mk, g: { av: genAvg(s.id), rk: rk(genRank(s.id)) },
+      nt: nts, mk: mk, g: { av: genAvg(s.id), rk: rk(genRank(s.id)) },
       fee: { t: s.fee || 0, paid: feePaid(s), left: feeLeft(s), pays: feePays(s).map(function (x) { return { d: x.d, a: x.a }; }) }
     };
   }
@@ -1162,6 +1192,22 @@
     else if (a === 'certkind') { certKind = t.dataset.v; certText = ''; }
     else if (a === 'annkind') { annKind = t.dataset.v; }
     else if (a === 'anngen') { annGen(); }
+    else if (a === 'annpub') {
+      var apx = annText.trim();
+      if (!apx) return;
+      if ((db.ann || []).some(function (n) { return n.t === apx && n.d === today(); })) { alert('هذا الإعلان منشور اليوم بالفعل.'); return; }
+      if (!confirm('نشر هذا الإعلان كإشعار لدى طلاب ' + TITLE + '؟')) return;
+      if (!db.ann) db.ann = [];
+      db.ann.push({ id: 'n' + Date.now(), k: annKind, t: apx, ts: Date.now(), d: today() });
+      db.ann = db.ann.slice(-50);
+      save();
+      alert('تم نشر الإعلان. سيصل الطلاب خلال لحظات.');
+    }
+    else if (a === 'anndel') {
+      if (!confirm('حذف هذا الإعلان من تطبيق الطلاب؟')) return;
+      db.ann = (db.ann || []).filter(function (n) { return n.id !== id; });
+      save();
+    }
     else if (a === 'annnext') {
       if (!annText.trim()) return;
       var anx = annNext();
@@ -1347,14 +1393,14 @@
       var r = d.att[dt] || {};
       Object.keys(r).forEach(function (sid) { if (r[sid]) o['a/' + dt + '/' + sid] = r[sid]; });
     });
-    o.meta = JSON.stringify({ subjects: d.subjects || [], maxes: d.maxes || {} });
+    o.meta = JSON.stringify({ subjects: d.subjects || [], maxes: d.maxes || {}, ann: d.ann || [] });
     return o;
   }
   function build(M) {
-    var d = { students: [], att: {}, marks: [], subjects: [], maxes: {} };
+    var d = { students: [], att: {}, marks: [], subjects: [], maxes: {}, ann: [] };
     Object.keys(M).forEach(function (k) {
       try {
-        if (k === 'meta') { var m = JSON.parse(M[k]); d.subjects = m.subjects || []; d.maxes = m.maxes || {}; }
+        if (k === 'meta') { var m = JSON.parse(M[k]); d.subjects = m.subjects || []; d.maxes = m.maxes || {}; d.ann = m.ann || []; }
         else if (k.indexOf('s/') === 0) d.students.push(JSON.parse(M[k]));
         else if (k.indexOf('m/') === 0) d.marks.push(JSON.parse(M[k]));
         else if (k.indexOf('a/') === 0) { var p = k.split('/'); (d.att[p[1]] || (d.att[p[1]] = {}))[p[2]] = M[k]; }
