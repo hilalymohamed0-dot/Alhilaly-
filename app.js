@@ -1,5 +1,5 @@
 (function () {
-  var body = document.body, CLS = body.dataset.cls, TITLE = body.dataset.title;
+  var body = document.body, CLS = body.dataset.cls, TITLE = body.dataset.title, PRE = String(body.dataset.pre || '').replace(/[^a-z]/gi, '').toLowerCase();
   var KEY = 'hilali_' + CLS, db = null;
   try { db = JSON.parse(localStorage.getItem(KEY)); } catch (e) {}
   if (!db || !db.students) db = { students: [], att: {} };
@@ -913,8 +913,8 @@
     if (!todo.length) return;
     if (!confirm('سيتم إنشاء حسابات لـ ' + todo.length + ' طالب. هل فعّلت Enable create في Firebase؟ متابعة؟')) return;
     ptBusy = true;
-    var pre = IS9 ? 't' : IS_BAK ? 'b' : 'x', mx = 0, i = 0, ok = 0, errs = [], stop = '';
-    db.students.forEach(function (s) { if (s.code) { var n = parseInt(String(s.code).slice(1), 10) || 0; if (n > mx) mx = n; } });
+    var pre = PRE || (IS9 ? 't' : IS_BAK ? 'b' : 'x'), mx = 0, i = 0, ok = 0, errs = [], stop = '';
+    db.students.forEach(function (s) { if (s.code) { var mm = /(\d+)$/.exec(String(s.code)); var n = mm ? parseInt(mm[1], 10) : 0; if (n > mx) mx = n; } });
     function fin() {
       ptBusy = false; render();
       publishPortal(true).then(function () {}, function () {}).then(function () {
