@@ -29,6 +29,7 @@
   var css = document.createElement('style');
   css.textContent =
     'nav{overflow-x:auto;-webkit-overflow-scrolling:touch}nav button{flex:1 0 auto;white-space:nowrap;padding-left:12px;padding-right:12px}' +
+    '.subnav{display:flex;gap:6px;overflow-x:auto;-webkit-overflow-scrolling:touch;padding:8px 12px 2px}.subnav .chip{flex:0 0 auto;white-space:nowrap}' +
     '.mtable{overflow-x:auto}' +
     '.mtable table{width:100%;border-collapse:collapse;font-size:13px}' +
     '.mtable th,.mtable td{border:1px solid rgba(128,128,128,.5);padding:6px 4px;text-align:center}' +
@@ -36,7 +37,7 @@
     '.mtable td.ls{text-align:right;line-height:1.7}' +
     '@media screen{.printhead{display:none}}' +
     '@media print{' +
-    'header.brand,nav,.btn,.noprint,button{display:none!important}' +
+    'header.brand,nav,.subnav,.btn,.noprint,button{display:none!important}' +
     'body{background:#fff!important}' +
     '*{-webkit-print-color-adjust:exact;print-color-adjust:exact}' +
     '.printhead{display:flex;align-items:center;gap:14px;border-bottom:3px solid #c9a227;padding-bottom:12px;margin-bottom:16px}' +
@@ -964,6 +965,15 @@
     return h;
   }
 
+  var GROUPS = [
+    { id: 's', t: 'الطلاب', k: [['st', 'قائمة الطلاب'], ['pt', 'البوابة']] },
+    { id: 'a', t: 'الحضور', k: [['at', 'تسجيل الحضور'], ['rp', 'تقرير الصف'], ['sr', 'تقرير طالب'], ['wk', 'أسبوعي'], ['mp', 'شهري']] },
+    { id: 'm', t: 'العلامات', k: [['mk', 'العلامات']] },
+    { id: 'f', t: 'الأقساط', k: [['fe', 'الأقساط']] },
+    { id: 'n', t: 'الإعلانات', k: [['an', 'الإعلانات']] }
+  ];
+  var lastIn = {};
+
   function render() {
     if (authState !== 'in') { app.innerHTML = authView(); return; }
     var v = tab === 'st' ? studentsView() : tab === 'at' ? attView() : tab === 'rp' ? repView() : tab === 'mk' ? marksView() : tab === 'fe' ? feesView() : tab === 'an' ? annView() : tab === 'wk' ? wkView() : tab === 'mp' ? mpView() : tab === 'pt' ? portalView() : stuView();
@@ -971,9 +981,12 @@
     if (tab === 'rp') ph = printHead('تقرير الصف الشهري');
     else if (tab === 'sr' && curStudent()) ph = printHead('تقرير الطالب: ' + curStudent().name, false, stuAll ? 'كل المدة' : 'الشهر: ' + month);
     else if (tab === 'mk' && mkmode === 'rep') ph = printHead('تقرير العلامات', true);
-    function n(k, t) { return '<button class="' + (tab === k ? 'on' : '') + '" data-a="tab" data-v="' + k + '">' + t + '</button>'; }
+    var cur = null;
+    GROUPS.forEach(function (g) { if (g.k.some(function (x) { return x[0] === tab; })) { cur = g; lastIn[g.id] = tab; } });
+    function n(g) { return '<button class="' + (cur === g ? 'on' : '') + '" data-a="tab" data-v="' + (lastIn[g.id] || g.k[0][0]) + '">' + g.t + '</button>'; }
+    var sub = cur && cur.k.length > 1 ? '<div class="subnav noprint">' + cur.k.map(function (x) { return '<button class="chip' + (tab === x[0] ? ' on' : '') + '" data-a="tab" data-v="' + x[0] + '">' + x[1] + '</button>'; }).join('') + '</div>' : '';
     app.innerHTML = '<header class="brand"><img src="icon-192.png" alt=""><div><h1>معهد الهلالي</h1><span>' + TITLE + cloudHTML() + '</span></div><a class="back" href="index.html">الرئيسية</a></header>' +
-      '<nav>' + n('st', 'الطلاب') + n('at', 'الحضور') + n('rp', 'التقرير') + n('sr', 'طالب') + n('mk', 'علامات') + n('fe', 'الأقساط') + n('an', 'إعلان') + n('wk', 'أسبوعي') + n('mp', 'شهري') + n('pt', 'البوابة') + '</nav>' + ph + v;
+      '<nav>' + GROUPS.map(n).join('') + '</nav>' + sub + ph + v;
   }
 
   function reportHTML(s, all) {
