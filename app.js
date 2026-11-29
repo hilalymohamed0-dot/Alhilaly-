@@ -62,7 +62,7 @@
 
   var tab = 'st', date = today(), month = today().slice(0, 7), sel = '', app = document.getElementById('app');
   var subj = '', exTitle = '', exMax = '100', exMaxFor = '', exDate = today(), draft = {}, mkmode = 'in', stuAll = false, stuOpen = false, bulkOpen = false, noteKind = 'gen', noteDraft = '', impOpen = false, impDraft = '', feeFilter = 'all', feeOpen = '', annKind = 'exam', annTitle = '', annD1 = '', annD2 = '', annText = '', certKind = 'top', certText = '';
-  var wkEnd = today(), wkExtra = '';
+  var wkEnd = today(), wkExtra = '', frExtra = '';
 
   function normName(x) { return String(x || '').replace(/\s+/g, ' ').trim().toLowerCase(); }
   function parseImport(text) {
@@ -293,6 +293,36 @@
   function feePays(s) {
     return (s.pay || []).slice().sort(function (a, b) { return a.d < b.d ? -1 : a.d > b.d ? 1 : nid(a) - nid(b); });
   }
+  function frMsg(s) {
+    var m = 'السلام عليكم ورحمة الله،\nنذكّركم بأن المتبقي من رسوم الطالب ' + s.name + ' في معهد الهلالي هو ' + money(feeLeft(s)) +
+      ' (المدفوع ' + money(feePaid(s)) + ' من أصل ' + money(s.fee || 0) + ').\n';
+    if (frExtra.trim()) m += frExtra.trim() + '\n';
+    return m + 'مع خالص التحية، إدارة معهد الهلالي.';
+  }
+  function frKey() { return 'hl_fr_' + CLS + '_' + today(); }
+  function frSent() { try { return JSON.parse(localStorage.getItem(frKey()) || '{}'); } catch (e) { return {}; } }
+  function frMark(id) { var o = frSent(); o[id] = 1; try { localStorage.setItem(frKey(), JSON.stringify(o)); } catch (e) {} }
+  function frDue() { return db.students.filter(function (s) { return (s.fee || 0) > 0 && feeLeft(s) > 0; }); }
+  function frElig() { return frDue().filter(function (s) { return s.phone; }); }
+  function frNext() { var sent = frSent(); return frElig().filter(function (s) { return !sent[s.id]; })[0]; }
+  function frCard() {
+    var due = frDue();
+    if (!due.length) return '';
+    var el = frElig(), sent = frSent(), done = el.filter(function (s) { return sent[s.id]; }).length, nx = frNext(), np = due.filter(function (s) { return !s.phone; });
+    var tot = due.reduce(function (t, s) { return t + feeLeft(s); }, 0);
+    var ta = 'width:100%;box-sizing:border-box;margin-top:8px;padding:10px;border-radius:10px;border:1px solid rgba(128,128,128,.5);background:inherit;color:inherit;font:inherit';
+    var h = '<div class="card noprint"><div class="name">تذكير جماعي بالأقساط 💰</div>' +
+      '<div class="sub" style="margin-top:6px">' + due.length + ' طالب عليهم متبقٍ · مجموع المتبقي: ' + moneyH(tot) + '</div>' +
+      '<textarea id="frx" placeholder="رسالة إضافية (اختياري)، مثال: نرجو التسديد قبل نهاية الشهر." style="' + ta + ';min-height:60px">' + esc(frExtra) + '</textarea>';
+    if (!el.length) return h + '<div class="sub" style="margin-top:8px;color:#c0392b">لا يوجد رقم ولي أمر للطلاب المتبقي عليهم.</div></div>';
+    h += '<div class="sub" style="margin-top:8px;line-height:1.8">' + noteHtml(frMsg(nx || el[0])) + '</div>' +
+      '<div class="sub" style="margin-top:8px">تم الإرسال لـ ' + done + ' من ' + el.length + ' ولي أمر اليوم</div>' +
+      '<div class="bar"><i style="width:' + Math.round(done * 100 / el.length) + '%"></i></div><div style="margin-top:8px">' +
+      (nx ? '<button class="btn" data-a="frnext" style="width:100%">إرسال إلى: ' + esc(nx.name) + ' (' + money(feeLeft(nx)) + ')</button>' : '<div class="sub" style="color:#1a8a5a">✓ تم الإرسال للجميع</div>') +
+      (done ? '<button class="btn x" data-a="frreset" style="margin-top:8px">إعادة الإرسال من البداية</button>' : '') + '</div>';
+    if (np.length) h += '<div class="sub" style="margin-top:8px;color:#c0392b">بلا رقم ولي أمر (' + np.length + '): ' + np.map(function (s) { return esc(s.name); }).join('، ') + '</div>';
+    return h + '</div>';
+  }
   function feesView() {
     if (!db.students.length) return '<div class="empty">أضف الطلاب أولاً من تبويب الطلاب</div>';
     var tf = 0, tp = 0, nd = 0;
@@ -302,6 +332,7 @@
       '<div class="row"><span>المدفوع</span><b style="color:#1a8a5a">' + moneyH(tp) + '</b></div>' +
       '<div class="row"><span>المتبقي</span><b style="color:#c0392b">' + moneyH(Math.max(0, tf - tp)) + '</b></div>' +
       '<div class="sub" style="margin-top:6px">عدد الطلاب الذين عليهم متبقٍ: ' + nd + '</div></div>';
+    h += frCard();
     h += '<div class="chips noprint"><button class="chip' + (feeFilter === 'all' ? ' on' : '') + '" data-a="feefilter" data-v="all">كل الطلاب</button>' +
       '<button class="chip' + (feeFilter === 'due' ? ' on' : '') + '" data-a="feefilter" data-v="due">عليهم متبقٍ</button></div>';
     var list = db.students.filter(function (s) { return feeFilter === 'all' || feeLeft(s) > 0; });
@@ -515,7 +546,8 @@
   function wkElig() { return db.students.filter(function (s) { return s.phone && wkStats(s).t > 0; }); }
   function wkNext() { var sent = wkSent(); return wkElig().filter(function (s) { return !sent[s.id]; })[0]; }
   function captureWk() {
-    var a = document.getElementById('wkd'); if (a && a.value) wkEnd = a.value;
+    var a = document.getElementById('frx'); if (a) frExtra = a.value;
+    a = document.getElementById('wkd'); if (a && a.value) wkEnd = a.value;
     a = document.getElementById('wkx'); if (a) wkExtra = a.value;
   }
   function wkView() {
@@ -1261,6 +1293,13 @@
     else if (a === 'certkind') { certKind = t.dataset.v; certText = ''; }
     else if (a === 'annkind') { annKind = t.dataset.v; }
     else if (a === 'anngen') { annGen(); }
+    else if (a === 'frnext') {
+      var fnx = frNext();
+      if (!fnx) { alert('تم الإرسال للجميع.'); return; }
+      window.open('https://wa.me/' + fnx.phone + '?text=' + encodeURIComponent(frMsg(fnx)), '_blank');
+      frMark(fnx.id);
+    }
+    else if (a === 'frreset') { if (!confirm('إعادة الإرسال للجميع من البداية؟')) return; try { localStorage.removeItem(frKey()); } catch (e) {} }
     else if (a === 'wknext') {
       var wnx = wkNext();
       if (!wnx) { alert('تم الإرسال للجميع.'); return; }
