@@ -1,3 +1,5 @@
+importScripts('https://cdn.webpushr.com/sw-server.min.js');
+
 self.addEventListener('install', function () { self.skipWaiting(); });
 
 self.addEventListener('activate', function (e) {

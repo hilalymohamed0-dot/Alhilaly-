@@ -67,7 +67,7 @@ select{font:inherit;padding:8px;border-radius:10px;border:1px solid #cfc7ae;back
 
 <script>
 (function () {
-  try { if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(function () {}); } catch (e) {}
+  try { if ('serviceWorker' in navigator) navigator.serviceWorker.register('webpushr-sw.js').catch(function () {}); } catch (e) {}
   var FB_VER = '10.12.2';
   var STAFF = ['admin@alhilali.app', 'teacher1@alhilali.app'];
   var app = document.getElementById('app'), hsub = document.getElementById('hsub');
@@ -237,5 +237,6 @@ select{font:inherit;padding:8px;border-radius:10px;border:1px solid #cfc7ae;back
     .catch(function (e) { console.log(e); app.innerHTML = '<div class="card"><div class="name">تعذّر الاتصال</div><div class="sub">تأكد من الإنترنت ثم أعد فتح الصفحة.</div></div>'; });
 })();
 </script>
+<!-- start webpushr code --> <script>(function(w,d, s, id) {if(typeof(w.webpushr)!=='undefined') return;w.webpushr=w.webpushr||function(){(w.webpushr.q=w.webpushr.q||[]).push(arguments)};var js, fjs = d.getElementsByTagName(s)[0];js = d.createElement(s); js.id = id;js.async=1;js.src = "https://cdn.webpushr.com/app.min.js";fjs.parentNode.appendChild(js);}(window,document, 'script', 'webpushr-jssdk'));webpushr('setup',{'key':'BGm6-oQD_ydwLcClgvJcskTb_JwN0jcx5Ugzdl57sXxc8AfQ8f8J8crhrcAA5n8maIOM29uZZNomgRGxFjfRYw4' });</script><!-- end webpushr code -->
 </body>
 </html>
