@@ -62,6 +62,7 @@
 
   var tab = 'st', date = today(), month = today().slice(0, 7), sel = '', app = document.getElementById('app');
   var subj = '', exTitle = '', exMax = '100', exMaxFor = '', exDate = today(), draft = {}, mkmode = 'in', stuAll = false, stuOpen = false, bulkOpen = false, noteKind = 'gen', noteDraft = '', impOpen = false, impDraft = '', feeFilter = 'all', feeOpen = '', annKind = 'exam', annTitle = '', annD1 = '', annD2 = '', annText = '', certKind = 'top', certText = '';
+  var wkEnd = today(), wkExtra = '';
 
   function normName(x) { return String(x || '').replace(/\s+/g, ' ').trim().toLowerCase(); }
   function parseImport(text) {
@@ -475,6 +476,74 @@
     return h;
   }
 
+  // ===== التقرير الأسبوعي لأولياء الأمور =====
+  function wkAdd(d, n) {
+    var x = new Date(d + 'T12:00:00'); x.setDate(x.getDate() + n);
+    return x.getFullYear() + '-' + ('0' + (x.getMonth() + 1)).slice(-2) + '-' + ('0' + x.getDate()).slice(-2);
+  }
+  function wkStart() { return wkAdd(wkEnd, -6); }
+  function wkFmt(d) { return parseInt(d.slice(8), 10) + '/' + parseInt(d.slice(5, 7), 10); }
+  function wkStats(s) {
+    var o = { p: 0, l: 0, a: 0, ad: [], ld: [], mk: [] }, st = wkStart();
+    Object.keys(db.att).sort().forEach(function (d) {
+      if (d < st || d > wkEnd) return;
+      var v = (db.att[d] || {})[s.id];
+      if (v === 'p') o.p++;
+      else if (v === 'l') { o.l++; o.ld.push(d); }
+      else if (v === 'a') { o.a++; o.ad.push(d); }
+    });
+    o.t = o.p + o.l + o.a;
+    db.marks.forEach(function (m) {
+      if (m.date && m.date >= st && m.date <= wkEnd && m.scores[s.id] !== undefined) o.mk.push(m.subj + ' (' + m.title + '): ' + m.scores[s.id] + '/' + m.max);
+    });
+    return o;
+  }
+  function wkMsg(s) {
+    var o = wkStats(s);
+    var m = 'السلام عليكم ورحمة الله،\nولي أمر الطالب ' + s.name + '،\nملخص الأسبوع من ' + wkFmt(wkStart()) + ' إلى ' + wkFmt(wkEnd) + ':\n';
+    m += '✅ أيام الحضور: ' + o.p + '\n';
+    m += '⏰ أيام التأخر: ' + o.l + (o.l ? ' (' + o.ld.map(wkFmt).join('، ') + ')' : '') + '\n';
+    m += '❌ أيام الغياب: ' + o.a + (o.a ? ' (' + o.ad.map(wkFmt).join('، ') + ')' : '') + '\n';
+    if (o.t && !o.a && !o.l) m += 'ما شاء الله، انتظام كامل هذا الأسبوع 🌟\n';
+    if (o.mk.length) m += '📝 العلامات:\n' + o.mk.join('\n') + '\n';
+    if (wkExtra.trim()) m += wkExtra.trim() + '\n';
+    return m + 'مع خالص التحية، إدارة معهد الهلالي.';
+  }
+  function wkKey() { return 'hl_wk_' + CLS + '_' + wkEnd; }
+  function wkSent() { try { return JSON.parse(localStorage.getItem(wkKey()) || '{}'); } catch (e) { return {}; } }
+  function wkMark(id) { var o = wkSent(); o[id] = 1; try { localStorage.setItem(wkKey(), JSON.stringify(o)); } catch (e) {} }
+  function wkElig() { return db.students.filter(function (s) { return s.phone && wkStats(s).t > 0; }); }
+  function wkNext() { var sent = wkSent(); return wkElig().filter(function (s) { return !sent[s.id]; })[0]; }
+  function captureWk() {
+    var a = document.getElementById('wkd'); if (a && a.value) wkEnd = a.value;
+    a = document.getElementById('wkx'); if (a) wkExtra = a.value;
+  }
+  function wkView() {
+    if (!db.students.length) return '<div class="empty">أضف الطلاب أولاً من تبويب الطلاب</div>';
+    var ta = 'width:100%;box-sizing:border-box;margin-top:8px;padding:10px;border-radius:10px;border:1px solid rgba(128,128,128,.5);background:inherit;color:inherit;font:inherit';
+    var h = '<div class="card"><div class="name">التقرير الأسبوعي لأولياء أمور ' + esc(TITLE) + '</div>' +
+      '<div class="sub" style="margin-top:6px">آخر يوم في الأسبوع (يُحسب 7 أيام قبله):</div>' +
+      '<input type="date" id="wkd" value="' + esc(wkEnd) + '" style="margin-top:6px">' +
+      '<div class="sub" style="margin-top:6px">الفترة: <b dir="ltr">' + wkFmt(wkStart()) + ' ← ' + wkFmt(wkEnd) + '</b></div>' +
+      '<textarea id="wkx" placeholder="رسالة إضافية لكل الأهالي (اختياري)" style="' + ta + ';min-height:70px">' + esc(wkExtra) + '</textarea></div>';
+    var rows = db.students.map(function (s) {
+      var o = wkStats(s);
+      return '<div class="row" style="margin-top:6px;gap:8px"><div class="name" style="flex:1">' + esc(s.name) + '</div>' +
+        (o.t ? '<div class="sub" dir="ltr">✅ ' + o.p + ' · ⏰ ' + o.l + ' · ❌ ' + o.a + '</div>' : '<div class="sub">لا يوجد حضور مسجل</div>') + '</div>';
+    }).join('');
+    h += '<div class="card"><div class="name">ملخص الأسبوع</div>' + rows + '</div>';
+    var el = wkElig(), sent = wkSent(), done = el.filter(function (s) { return sent[s.id]; }).length, nx = wkNext();
+    if (!el.length) return h + '<div class="card"><div class="sub" style="color:#b8860b">لا يوجد طلاب بحضور مسجل ورقم ولي أمر في هذه الفترة.</div></div>';
+    h += '<div class="card"><div class="name">معاينة الرسالة</div><div class="sub" style="margin-top:6px;line-height:1.8">' + noteHtml(wkMsg(nx || el[0])) + '</div></div>';
+    h += '<div class="card"><div class="name">الإرسال</div><div class="sub">تم الإرسال لـ ' + done + ' من ' + el.length + ' ولي أمر</div>' +
+      '<div class="bar"><i style="width:' + Math.round(done * 100 / el.length) + '%"></i></div><div style="margin-top:8px">' +
+      (nx ? '<button class="btn" data-a="wknext" style="width:100%">إرسال إلى: ' + esc(nx.name) + '</button>' : '<div class="sub" style="color:#1a8a5a">✓ تم الإرسال للجميع</div>') +
+      (done ? '<button class="btn x" data-a="wkreset" style="margin-top:8px">إعادة الإرسال من البداية</button>' : '') + '</div>';
+    var np = db.students.filter(function (s) { return !s.phone; });
+    if (np.length) h += '<div class="sub" style="margin-top:8px;color:#c0392b">بلا رقم ولي أمر (' + np.length + '): ' + np.map(function (s) { return esc(s.name); }).join('، ') + '</div>';
+    return h + '</div>';
+  }
+
   // ===== شهادات التقدير =====
   var CK = { top: { t: 'تفوق دراسي', i: '🏆' }, reg: { t: 'انتظام بالحضور', i: '📅' }, good: { t: 'سلوك مميز', i: '🌟' }, thanks: { t: 'شكر وتقدير', i: '🎖️' } };
   function certAuto(s) {
@@ -807,14 +876,14 @@
 
   function render() {
     if (authState !== 'in') { app.innerHTML = authView(); return; }
-    var v = tab === 'st' ? studentsView() : tab === 'at' ? attView() : tab === 'rp' ? repView() : tab === 'mk' ? marksView() : tab === 'fe' ? feesView() : tab === 'an' ? annView() : tab === 'pt' ? portalView() : stuView();
+    var v = tab === 'st' ? studentsView() : tab === 'at' ? attView() : tab === 'rp' ? repView() : tab === 'mk' ? marksView() : tab === 'fe' ? feesView() : tab === 'an' ? annView() : tab === 'wk' ? wkView() : tab === 'pt' ? portalView() : stuView();
     var ph = '';
     if (tab === 'rp') ph = printHead('تقرير الصف الشهري');
     else if (tab === 'sr' && curStudent()) ph = printHead('تقرير الطالب: ' + curStudent().name, false, stuAll ? 'كل المدة' : 'الشهر: ' + month);
     else if (tab === 'mk' && mkmode === 'rep') ph = printHead('تقرير العلامات', true);
     function n(k, t) { return '<button class="' + (tab === k ? 'on' : '') + '" data-a="tab" data-v="' + k + '">' + t + '</button>'; }
     app.innerHTML = '<header class="brand"><img src="icon-192.png" alt=""><div><h1>معهد الهلالي</h1><span>' + TITLE + cloudHTML() + '</span></div><a class="back" href="index.html">الرئيسية</a></header>' +
-      '<nav>' + n('st', 'الطلاب') + n('at', 'الحضور') + n('rp', 'التقرير') + n('sr', 'طالب') + n('mk', 'علامات') + n('fe', 'الأقساط') + n('an', 'إعلان') + n('pt', 'البوابة') + '</nav>' + ph + v;
+      '<nav>' + n('st', 'الطلاب') + n('at', 'الحضور') + n('rp', 'التقرير') + n('sr', 'طالب') + n('mk', 'علامات') + n('fe', 'الأقساط') + n('an', 'إعلان') + n('wk', 'أسبوعي') + n('pt', 'البوابة') + '</nav>' + ph + v;
   }
 
   function reportHTML(s, all) {
@@ -1141,7 +1210,7 @@
     if (!t) return;
     var nt0 = document.getElementById('nt'); if (nt0) noteDraft = nt0.value;
     var im0 = document.getElementById('imp'); if (im0) impDraft = im0.value;
-    captureAnn();
+    captureAnn(); captureWk();
     var cr0 = document.getElementById('cr'), cs0 = curStudent();
     if (cr0 && cs0) certText = (cr0.value.trim() === certAuto(cs0).trim()) ? '' : cr0.value;
     var a = t.dataset.a, id = t.dataset.id;
@@ -1192,6 +1261,13 @@
     else if (a === 'certkind') { certKind = t.dataset.v; certText = ''; }
     else if (a === 'annkind') { annKind = t.dataset.v; }
     else if (a === 'anngen') { annGen(); }
+    else if (a === 'wknext') {
+      var wnx = wkNext();
+      if (!wnx) { alert('تم الإرسال للجميع.'); return; }
+      window.open('https://wa.me/' + wnx.phone + '?text=' + encodeURIComponent(wkMsg(wnx)), '_blank');
+      wkMark(wnx.id);
+    }
+    else if (a === 'wkreset') { if (!confirm('إعادة الإرسال للجميع من البداية؟')) return; try { localStorage.removeItem(wkKey()); } catch (e) {} }
     else if (a === 'annpub') {
       var apx = annText.trim();
       if (!apx) return;
@@ -1311,6 +1387,7 @@
   });
   app.addEventListener('change', function (e) {
     if (e.target.id === 'dt' && e.target.value) { date = e.target.value; render(); }
+    if (e.target.id === 'wkd' && e.target.value) { captureWk(); render(); }
     if (e.target.id === 'mo' && e.target.value) { month = e.target.value; render(); }
     if (e.target.id === 'sel' && e.target.value) { sel = e.target.value; render(); }
     if (e.target.id === 'sj' && e.target.value) { captureDraft(); subj = e.target.value; render(); }
