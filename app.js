@@ -62,7 +62,7 @@
 
   var tab = 'st', date = today(), month = today().slice(0, 7), sel = '', app = document.getElementById('app');
   var subj = '', exTitle = '', exMax = '100', exMaxFor = '', exDate = today(), draft = {}, mkmode = 'in', stuAll = false, stuOpen = false, bulkOpen = false, noteKind = 'gen', noteDraft = '', impOpen = false, impDraft = '', feeFilter = 'all', feeOpen = '', annKind = 'exam', annTitle = '', annD1 = '', annD2 = '', annText = '', certKind = 'top', certText = '';
-  var wkEnd = today(), wkExtra = '', frExtra = '';
+  var wkEnd = today(), wkExtra = '', frExtra = '', mpBusy = false;
 
   function normName(x) { return String(x || '').replace(/\s+/g, ' ').trim().toLowerCase(); }
   function parseImport(text) {
@@ -576,6 +576,64 @@
     return h + '</div>';
   }
 
+  // ===== الإرسال الشهري الجماعي (PDF) =====
+  function mpKey() { return 'hl_mp_' + CLS + '_' + month; }
+  function mpSent() { try { return JSON.parse(localStorage.getItem(mpKey()) || '{}'); } catch (e) { return {}; } }
+  function mpMark(id) { var o = mpSent(); o[id] = 1; try { localStorage.setItem(mpKey(), JSON.stringify(o)); } catch (e) {} }
+  function mpHas(s) {
+    var o = stuStats(s, false);
+    return o.t > 0 || stuNotes(s, false).length > 0 || db.marks.some(function (m) { return m.scores[s.id] !== undefined; });
+  }
+  function mpElig() { return db.students.filter(function (s) { return s.phone && mpHas(s); }); }
+  function mpNext() { var sent = mpSent(); return mpElig().filter(function (s) { return !sent[s.id]; })[0]; }
+  function mpView() {
+    if (!db.students.length) return '<div class="empty">أضف الطلاب أولاً من تبويب الطلاب</div>';
+    var h = '<div class="card"><div class="name">التقرير الشهري PDF لأولياء أمور ' + esc(TITLE) + '</div>' +
+      '<div class="sub" style="margin-top:6px">اختر الشهر:</div><input type="month" id="mo" value="' + month + '" style="margin-top:6px">' +
+      '<div class="sub" style="margin-top:8px;line-height:1.8">لكل طالب ملف PDF فيه الحضور والعلامات وملاحظات الإدارة بشعار المعهد.</div></div>';
+    var el = mpElig(), sent = mpSent(), done = el.filter(function (s) { return sent[s.id]; }).length, nx = mpNext();
+    if (!el.length) return h + '<div class="card"><div class="sub" style="color:#b8860b">لا يوجد طلاب لديهم بيانات ورقم ولي أمر.</div></div>';
+    h += '<div class="card"><div class="name">الإرسال</div><div class="sub">تم الإرسال لـ ' + done + ' من ' + el.length + ' ولي أمر</div>' +
+      '<div class="bar"><i style="width:' + Math.round(done * 100 / el.length) + '%"></i></div><div style="margin-top:8px">';
+    if (nx) {
+      h += '<div class="sub" style="line-height:1.8">الدور على: <b>' + esc(nx.name) + '</b><br>رقم ولي الأمر: <b dir="ltr">' + esc(nx.phone) + '</b></div>' +
+        '<button class="btn" data-a="mpnext" style="width:100%;margin-top:8px"' + (mpBusy ? ' disabled' : '') + '>تجهيز وإرسال تقرير: ' + esc(nx.name) + '</button>' +
+        '<div class="sub" style="margin-top:8px;line-height:1.8">بعد التجهيز تظهر قائمة المشاركة، اختر واتساب ثم محادثة ولي الأمر (ابحث بالرقم أعلاه).</div>';
+    } else h += '<div class="sub" style="color:#1a8a5a">✓ تم الإرسال للجميع</div>';
+    h += (done ? '<button class="btn x" data-a="mpreset" style="margin-top:8px">إعادة الإرسال من البداية</button>' : '') + '</div>';
+    var rest = el.filter(function (s) { return sent[s.id]; });
+    if (rest.length) h += '<div class="sub" style="margin-top:8px">تم: ' + rest.map(function (s) { return esc(s.name); }).join('، ') + '</div>';
+    var np = db.students.filter(function (s) { return !s.phone; });
+    if (np.length) h += '<div class="sub" style="margin-top:8px;color:#c0392b">بلا رقم ولي أمر (' + np.length + '): ' + np.map(function (s) { return esc(s.name); }).join('، ') + '</div>';
+    return h + '</div>';
+  }
+  function mpSend(btn) {
+    if (mpBusy) return;
+    var st = mpNext();
+    if (!st) { alert('تم الإرسال للجميع.'); return; }
+    var old = btn.textContent;
+    btn.textContent = 'جارٍ تجهيز الملف...'; btn.disabled = true; mpBusy = true;
+    function done() { mpBusy = false; btn.textContent = old; btn.disabled = false; render(); }
+    var keepAll = stuAll; stuAll = false;
+    var pr = makeReportPDF(st);
+    stuAll = keepAll;
+    pr.then(function (blob) {
+      var fname = 'تقرير ' + st.name.replace(/[\\\/:*?"<>|]/g, ' ') + ' ' + month + '.pdf';
+      var file = null;
+      try { file = new File([blob], fname, { type: 'application/pdf' }); } catch (e) {}
+      var text = 'السلام عليكم ورحمة الله،\nتقرير الطالب ' + st.name + ' من معهد الهلالي (شهر ' + month + ').';
+      if (file && navigator.canShare && navigator.canShare({ files: [file] })) {
+        return navigator.share({ files: [file], title: fname, text: text }).then(function () { mpMark(st.id); }, function (e) {
+          if (!e || e.name !== 'AbortError') throw e;
+        });
+      }
+      downloadBlob(blob, fname);
+      alert('تم حفظ الملف في جوالك (التنزيلات). أرفقه الآن في واتساب مع ولي الأمر.');
+      window.open('https://wa.me/' + st.phone + '?text=' + encodeURIComponent(text), '_blank');
+      mpMark(st.id);
+    }).then(done, function () { done(); alert('تعذّر إنشاء الملف. حاول مرة أخرى.'); });
+  }
+
   // ===== شهادات التقدير =====
   var CK = { top: { t: 'تفوق دراسي', i: '🏆' }, reg: { t: 'انتظام بالحضور', i: '📅' }, good: { t: 'سلوك مميز', i: '🌟' }, thanks: { t: 'شكر وتقدير', i: '🎖️' } };
   function certAuto(s) {
@@ -908,14 +966,14 @@
 
   function render() {
     if (authState !== 'in') { app.innerHTML = authView(); return; }
-    var v = tab === 'st' ? studentsView() : tab === 'at' ? attView() : tab === 'rp' ? repView() : tab === 'mk' ? marksView() : tab === 'fe' ? feesView() : tab === 'an' ? annView() : tab === 'wk' ? wkView() : tab === 'pt' ? portalView() : stuView();
+    var v = tab === 'st' ? studentsView() : tab === 'at' ? attView() : tab === 'rp' ? repView() : tab === 'mk' ? marksView() : tab === 'fe' ? feesView() : tab === 'an' ? annView() : tab === 'wk' ? wkView() : tab === 'mp' ? mpView() : tab === 'pt' ? portalView() : stuView();
     var ph = '';
     if (tab === 'rp') ph = printHead('تقرير الصف الشهري');
     else if (tab === 'sr' && curStudent()) ph = printHead('تقرير الطالب: ' + curStudent().name, false, stuAll ? 'كل المدة' : 'الشهر: ' + month);
     else if (tab === 'mk' && mkmode === 'rep') ph = printHead('تقرير العلامات', true);
     function n(k, t) { return '<button class="' + (tab === k ? 'on' : '') + '" data-a="tab" data-v="' + k + '">' + t + '</button>'; }
     app.innerHTML = '<header class="brand"><img src="icon-192.png" alt=""><div><h1>معهد الهلالي</h1><span>' + TITLE + cloudHTML() + '</span></div><a class="back" href="index.html">الرئيسية</a></header>' +
-      '<nav>' + n('st', 'الطلاب') + n('at', 'الحضور') + n('rp', 'التقرير') + n('sr', 'طالب') + n('mk', 'علامات') + n('fe', 'الأقساط') + n('an', 'إعلان') + n('wk', 'أسبوعي') + n('pt', 'البوابة') + '</nav>' + ph + v;
+      '<nav>' + n('st', 'الطلاب') + n('at', 'الحضور') + n('rp', 'التقرير') + n('sr', 'طالب') + n('mk', 'علامات') + n('fe', 'الأقساط') + n('an', 'إعلان') + n('wk', 'أسبوعي') + n('mp', 'شهري') + n('pt', 'البوابة') + '</nav>' + ph + v;
   }
 
   function reportHTML(s, all) {
@@ -1265,6 +1323,7 @@
     if (a === 'warem') { sendFeeRemind(id); return; }
     if (a === 'pdf') { printPDF(); return; }
     if (a === 'sendpdf') { sendPDF(t); return; }
+    if (a === 'mpnext') { mpSend(t); return; }
     if (a === 'backup') { makeBackup(); return; }
     if (a === 'restore') { var rf = document.getElementById('rf'); if (rf) rf.click(); return; }
     if (a === 'tab') { tab = t.dataset.v; }
@@ -1300,6 +1359,7 @@
       frMark(fnx.id);
     }
     else if (a === 'frreset') { if (!confirm('إعادة الإرسال للجميع من البداية؟')) return; try { localStorage.removeItem(frKey()); } catch (e) {} }
+    else if (a === 'mpreset') { if (!confirm('إعادة الإرسال للجميع من البداية؟')) return; try { localStorage.removeItem(mpKey()); } catch (e) {} }
     else if (a === 'wknext') {
       var wnx = wkNext();
       if (!wnx) { alert('تم الإرسال للجميع.'); return; }
