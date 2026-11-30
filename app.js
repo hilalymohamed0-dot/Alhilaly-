@@ -981,6 +981,63 @@
     return h;
   }
 
+  // ===== المتابعة: طلاب يحتاجون انتباه (غياب، تأخر، علامات) =====
+  // ==fl==
+  function flKey() { return 'hl_fl_' + CLS; }
+  function flSent() { try { return JSON.parse(localStorage.getItem(flKey()) || '{}'); } catch (e) { return {}; } }
+  function flMark(id) { var o = flSent(); o[id] = today(); try { localStorage.setItem(flKey(), JSON.stringify(o)); } catch (e) {} }
+  function flCalc(s) {
+    var from = wkAdd(today(), -29), rec = [], r = [], a = 0, l = 0, lastA = '', streak = 0;
+    Object.keys(db.att || {}).sort().forEach(function (d) {
+      var v = (db.att[d] || {})[s.id];
+      if (v === 'p' || v === 'l' || v === 'a') rec.push([d, v]);
+    });
+    rec.forEach(function (x) {
+      if (x[0] < from) return;
+      if (x[1] === 'a') { a++; lastA = x[0]; } else if (x[1] === 'l') l++;
+    });
+    for (var i = rec.length - 1; i >= 0 && rec[i][1] === 'a'; i--) streak++;
+    if (a >= ABS_LIMIT) r.push('غاب ' + a + ' مرات خلال آخر 30 يوماً (آخرها ' + lastA + ')');
+    if (streak >= 2) r.push('غاب آخر ' + streak + ' أيام متتالية');
+    if (l >= 5) r.push('تأخر ' + l + ' مرات خلال آخر 30 يوماً');
+    var ex = [];
+    (db.marks || []).forEach(function (m) {
+      var v = m.scores && m.scores[s.id];
+      if (v !== undefined && v !== null && m.max > 0) ex.push({ d: m.date || '', p: v / m.max * 100, s: m.subj, t: m.title });
+    });
+    ex.sort(function (x, y) { return x.d < y.d ? -1 : x.d > y.d ? 1 : 0; });
+    if (ex.length && ex[ex.length - 1].d >= wkAdd(today(), -45)) {
+      var last = ex[ex.length - 1], pr = null;
+      if (ex.length >= 3) { var t = 0; ex.slice(0, -1).forEach(function (x) { t += x.p; }); pr = t / (ex.length - 1); }
+      if (pr !== null && pr - last.p >= 15) r.push('تراجع في ' + last.s + ' (' + last.t + '): ' + Math.round(last.p) + '% بعد معدل ' + Math.round(pr) + '%');
+      else if (last.p < 50) r.push('علامة منخفضة في ' + last.s + ' (' + last.t + '): ' + Math.round(last.p) + '%');
+    }
+    return r;
+  }
+  function flList() {
+    return (db.students || []).map(function (s) { return { s: s, r: flCalc(s) }; })
+      .filter(function (x) { return x.r.length; }).sort(function (x, y) { return y.r.length - x.r.length; });
+  }
+  function flMsg(x) {
+    return 'السلام عليكم ورحمة الله،\nولي أمر الطالب ' + x.s.name + '،\nنودّ إعلامكم بما يلي:\n' + x.r.map(function (t) { return '• ' + t; }).join('\n') +
+      '\nنأمل التواصل مع إدارة المعهد لمتابعة الأمر معاً لمصلحة الطالب.\nمع خالص التحية، إدارة معهد الهلالي.';
+  }
+  // ==/fl==
+  function flView() {
+    if (!db.students.length) return '<div class="empty">أضف الطلاب أولاً من تبويب الطلاب</div>';
+    var l = flList(), sent = flSent();
+    var h = '<div class="card"><div class="name">🔎 متابعة الطلاب</div><div class="sub" style="margin-top:4px;line-height:1.8">طلاب يحتاجون انتباهك حسب آخر 30 يوماً: غياب متكرر أو متتالٍ، تأخر، أو علامة منخفضة أو متراجعة. اضغط واتساب لإرسال رسالة جاهزة لولي الأمر.</div></div>';
+    if (!l.length) return h + '<div class="empty">لا يوجد طلاب بحاجة متابعة الآن 🎉</div>';
+    return h + l.map(function (x) {
+      var sd = sent[x.s.id];
+      return '<div class="card"><div class="name">' + esc(x.s.name) + '</div>' +
+        '<div class="sub" style="margin-top:4px;line-height:1.9">' + x.r.map(function (t) { return '• ' + esc(t); }).join('<br>') + '</div>' +
+        (sd ? '<div class="sub" style="margin-top:4px;color:#1a8a5a">✓ تم التواصل بتاريخ <span dir="ltr">' + esc(sd) + '</span></div>' : '') +
+        (x.s.phone ? '<button class="btn' + (sd ? ' x' : '') + '" data-a="flwa" data-id="' + esc(x.s.id) + '" style="margin-top:8px;width:100%">' + (sd ? 'إعادة الإرسال' : 'واتساب لولي الأمر') + '</button>'
+          : '<div class="sub warn" style="margin-top:6px">لا يوجد رقم ولي أمر. أضفه من تبويب الطلاب.</div>') + '</div>';
+    }).join('');
+  }
+
   // ===== واجبات وامتحانات (مواعيد تظهر للطلاب مع عدّ تنازلي) =====
   function hwCapture() { var t = document.getElementById('hwt'), d = document.getElementById('hwd'); if (t) hwTitle = t.value; if (d) hwDate = d.value; }
   function hwDays(d) { return Math.round((Date.parse(d + 'T12:00:00') - Date.parse(today() + 'T12:00:00')) / 86400000); }
@@ -1141,7 +1198,7 @@
 
   var GROUPS = [
     { id: 's', t: 'الطلاب', k: [['st', 'قائمة الطلاب'], ['pt', 'البوابة']] },
-    { id: 'a', t: 'الحضور', k: [['at', 'تسجيل الحضور'], ['rp', 'تقرير الصف'], ['sr', 'تقرير طالب'], ['wk', 'أسبوعي'], ['mp', 'شهري']] },
+    { id: 'a', t: 'الحضور', k: [['at', 'تسجيل الحضور'], ['fl', 'المتابعة'], ['rp', 'تقرير الصف'], ['sr', 'تقرير طالب'], ['wk', 'أسبوعي'], ['mp', 'شهري']] },
     { id: 'm', t: 'الدراسة', k: [['mk', 'العلامات'], ['sm', 'المذاكرة']] },
     { id: 'f', t: 'الأقساط', k: [['fe', 'الأقساط']] },
     { id: 'n', t: 'الإعلانات', k: [['an', 'الإعلانات'], ['hw', 'واجبات وامتحانات']] }
@@ -1150,15 +1207,16 @@
 
   function render() {
     if (authState !== 'in') { app.innerHTML = authView(); return; }
-    var v = tab === 'st' ? studentsView() : tab === 'at' ? attView() : tab === 'rp' ? repView() : tab === 'mk' ? marksView() : tab === 'fe' ? feesView() : tab === 'an' ? annView() : tab === 'wk' ? wkView() : tab === 'mp' ? mpView() : tab === 'pt' ? portalView() : tab === 'sm' ? smView() : tab === 'hw' ? hwView() : stuView();
+    var v = tab === 'st' ? studentsView() : tab === 'at' ? attView() : tab === 'rp' ? repView() : tab === 'mk' ? marksView() : tab === 'fe' ? feesView() : tab === 'an' ? annView() : tab === 'wk' ? wkView() : tab === 'mp' ? mpView() : tab === 'pt' ? portalView() : tab === 'sm' ? smView() : tab === 'hw' ? hwView() : tab === 'fl' ? flView() : stuView();
     var ph = '';
     if (tab === 'rp') ph = printHead('تقرير الصف الشهري');
     else if (tab === 'sr' && curStudent()) ph = printHead('تقرير الطالب: ' + curStudent().name, false, stuAll ? 'كل المدة' : 'الشهر: ' + month);
     else if (tab === 'mk' && mkmode === 'rep') ph = printHead('تقرير العلامات', true);
     var cur = null;
     GROUPS.forEach(function (g) { if (g.k.some(function (x) { return x[0] === tab; })) { cur = g; lastIn[g.id] = tab; } });
-    function n(g) { return '<button class="' + (cur === g ? 'on' : '') + '" data-a="tab" data-v="' + (lastIn[g.id] || g.k[0][0]) + '">' + g.t + '</button>'; }
-    var sub = cur && cur.k.length > 1 ? '<div class="subnav noprint">' + cur.k.map(function (x) { return '<button class="chip' + (tab === x[0] ? ' on' : '') + '" data-a="tab" data-v="' + x[0] + '">' + x[1] + '</button>'; }).join('') + '</div>' : '';
+    var flN = 0; try { flN = flList().length; } catch (e) { flN = 0; }
+    function n(g) { return '<button class="' + (cur === g ? 'on' : '') + '" data-a="tab" data-v="' + (lastIn[g.id] || g.k[0][0]) + '">' + g.t + (g.id === 'a' && flN ? ' <span style="background:#c0392b;color:#fff;border-radius:999px;padding:0 6px;font-size:11px">' + flN + '</span>' : '') + '</button>'; }
+    var sub = cur && cur.k.length > 1 ? '<div class="subnav noprint">' + cur.k.map(function (x) { return '<button class="chip' + (tab === x[0] ? ' on' : '') + '" data-a="tab" data-v="' + x[0] + '">' + x[1] + (x[0] === 'fl' && flN ? ' (' + flN + ')' : '') + '</button>'; }).join('') + '</div>' : '';
     app.innerHTML = '<header class="brand"><img src="icon-192.png" alt=""><div><h1>معهد الهلالي</h1><span>' + TITLE + cloudHTML() + '</span></div><a class="back" href="index.html">الرئيسية</a></header>' +
       '<nav>' + GROUPS.map(n).join('') + '</nav>' + sub + (tab === 'st' ? '' : backupBanner()) + ph + v;
   }
@@ -1518,6 +1576,12 @@
     if (a === 'restore') { var rf = document.getElementById('rf'); if (rf) rf.click(); return; }
     if (a === 'tab') { tab = t.dataset.v; if (tab === 'sm') smLoad(); }
     else if (a === 'smsubj') { smSubj = t.dataset.v; }
+    else if (a === 'flwa') {
+      var flx = flList().filter(function (z) { return z.s.id === id; })[0];
+      if (!flx || !flx.s.phone) { alert('لا يوجد رقم لولي هذا الطالب.'); return; }
+      window.open('https://wa.me/' + flx.s.phone + '?text=' + encodeURIComponent(flMsg(flx)), '_blank');
+      flMark(id);
+    }
     else if (a === 'hwkind') { hwKind = t.dataset.v; }
     else if (a === 'hwsubj') { hwSubj = t.dataset.v; }
     else if (a === 'hwadd') {
