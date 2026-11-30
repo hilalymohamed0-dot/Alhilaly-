@@ -16,6 +16,7 @@
   else if (!db.subjects.length && DEFKEYS.length && !db.marks.length) db.subjects = DEFKEYS.slice();
   if (!db.maxes) db.maxes = {};
   if (!db.ann) db.ann = [];
+  if (!db.hw) db.hw = [];
   db.subjects.forEach(function (s) { if (db.maxes[s] === undefined && DEF[s] !== undefined) db.maxes[s] = DEF[s]; });
   function save() { try { localStorage.setItem(KEY, JSON.stringify(db)); } catch (e) {} pushSync(); schedulePortal(); }
   function esc(s) { return String(s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
@@ -64,6 +65,7 @@
   var tab = 'st', date = today(), month = today().slice(0, 7), sel = '', app = document.getElementById('app');
   var subj = '', exTitle = '', exMax = '100', exMaxFor = '', exDate = today(), draft = {}, mkmode = 'in', stuAll = false, stuOpen = false, bulkOpen = false, noteKind = 'gen', noteDraft = '', impOpen = false, impDraft = '', feeFilter = 'all', feeOpen = '', annKind = 'exam', annTitle = '', annD1 = '', annD2 = '', annText = '', certKind = 'top', certText = '';
   var wkEnd = today(), wkExtra = '', frExtra = '', mpBusy = false;
+  var hwKind = 'hw', hwSubj = '', hwTitle = '', hwDate = '';
   var smSubj = '', smTitle = '', smFile = null, smBusy = '', smMsg = '', smList = null, smLoading = false;
 
   function normName(x) { return String(x || '').replace(/\s+/g, ' ').trim().toLowerCase(); }
@@ -864,6 +866,10 @@
       var kk = ANK[n.k] || ANK.alert;
       nts.push({ w: n.ts || 0, k: 'an:' + n.id, i: kk.i, x: kk.t + ': ' + n.t, d: n.d || '' });
     });
+    var hwo = (db.hw || []).filter(function (x) { return hwDays(x.d) >= 0; }).sort(function (a, b) { return a.d < b.d ? -1 : a.d > b.d ? 1 : 0; }).slice(0, 20);
+    hwo.forEach(function (x) {
+      nts.push({ w: x.ts || 0, k: 'hw:' + x.id, i: x.k === 'ex' ? '📝' : '📚', x: (x.k === 'ex' ? 'امتحان ' : 'واجب ') + x.s + ': ' + x.t + ' (' + x.d + ')', d: x.d });
+    });
     nts.sort(function (x, y) { return y.w - x.w; });
     nts = nts.slice(0, 30).map(function (n) { return { k: n.k, i: n.i, x: n.x, d: n.d }; });
     db.subjects.forEach(function (sj) {
@@ -874,7 +880,7 @@
     });
     return {
       v: 1, cid: CLS, name: s.name, cls: TITLE, upd: today(), at: at, p: p, l: l, a: a, pc: t ? Math.round((p + l) / t * 100) : 0,
-      nt: nts, mk: mk, g: { av: genAvg(s.id), rk: rk(genRank(s.id)) },
+      nt: nts, hw: hwo.map(function (x) { return { k: x.k, s: x.s, t: x.t, d: x.d }; }), mk: mk, g: { av: genAvg(s.id), rk: rk(genRank(s.id)) },
       fee: { t: s.fee || 0, paid: feePaid(s), left: feeLeft(s), pays: feePays(s).map(function (x) { return { d: x.d, a: x.a }; }) }
     };
   }
@@ -972,6 +978,38 @@
         '<div class="sub" style="margin-top:4px">الكود: <b dir="ltr">' + esc(s.code) + '</b> · كلمة السر: <b dir="ltr">' + esc(s.pw || '') + '</b></div>' +
         '<button class="btn" data-a="ptsend" data-id="' + esc(s.id) + '" style="margin-top:8px">إرسال بيانات الدخول لولي الأمر</button></div>';
     }).join('');
+    return h;
+  }
+
+  // ===== واجبات وامتحانات (مواعيد تظهر للطلاب مع عدّ تنازلي) =====
+  function hwCapture() { var t = document.getElementById('hwt'), d = document.getElementById('hwd'); if (t) hwTitle = t.value; if (d) hwDate = d.value; }
+  function hwDays(d) { return Math.round((Date.parse(d + 'T12:00:00') - Date.parse(today() + 'T12:00:00')) / 86400000); }
+  function hwLeft(n) { return n < 0 ? 'انتهى' : n === 0 ? 'اليوم' : n === 1 ? 'غداً' : n === 2 ? 'بعد يومين' : 'بعد ' + n + ' أيام'; }
+  function hwRow(x) {
+    var n = hwDays(x.d);
+    return '<div class="row" style="margin-top:8px;gap:8px"><div class="sub" style="line-height:1.7;flex:1">' + (x.k === 'ex' ? '📝' : '📚') + ' <b>' + ico(x.s) + esc(x.s) + '</b>: ' + esc(x.t) +
+      '<br><span dir="ltr">' + esc(x.d) + '</span> · ' + hwLeft(n) + '</div><button class="btn x" data-a="hwdel" data-id="' + esc(x.id) + '">حذف</button></div>';
+  }
+  function hwView() {
+    if (!db.students.length) return '<div class="empty">أضف الطلاب أولاً من تبويب الطلاب</div>';
+    var subs = db.subjects || [];
+    if (!hwSubj || subs.indexOf(hwSubj) < 0) hwSubj = subs[0] || '';
+    if (!hwDate) hwDate = wkAdd(today(), 1);
+    var kinds = '<div class="chips noprint">' + [['hw', '📚 واجب'], ['ex', '📝 امتحان']].map(function (k) {
+      return '<button class="chip' + (hwKind === k[0] ? ' on' : '') + '" data-a="hwkind" data-v="' + k[0] + '">' + k[1] + '</button>';
+    }).join('') + '</div>';
+    var chips = '<div class="chips noprint">' + subs.map(function (x) {
+      return '<button class="chip' + (hwSubj === x ? ' on' : '') + '" data-a="hwsubj" data-v="' + esc(x) + '">' + ico(x) + esc(x) + '</button>';
+    }).join('') + '</div>';
+    var h = '<div class="card"><div class="name">واجب أو امتحان لـ ' + esc(TITLE) + '</div>' + kinds + chips +
+      '<input id="hwt" placeholder="' + (hwKind === 'ex' ? 'موضوع الامتحان (مثال: الوحدة الأولى)' : 'وصف الواجب (مثال: حل تمارين صفحة 45)') + '" value="' + esc(hwTitle) + '" style="margin-top:8px">' +
+      '<div class="sub" style="margin-top:8px">' + (hwKind === 'ex' ? 'تاريخ الامتحان' : 'موعد التسليم') + '</div><input type="date" id="hwd" value="' + esc(hwDate) + '">' +
+      '<button class="btn" data-a="hwadd" style="margin-top:8px;width:100%">إضافة وإظهار للطلاب</button>' +
+      '<div class="sub" style="margin-top:6px;line-height:1.8">يظهر للطلاب بتبويب المواعيد مع عدّ تنازلي، ويصلهم إشعار بالجرس.</div></div>';
+    var all = (db.hw || []).slice().sort(function (a, b) { return a.d < b.d ? -1 : a.d > b.d ? 1 : 0; });
+    var up = all.filter(function (x) { return hwDays(x.d) >= 0; }), past = all.filter(function (x) { return hwDays(x.d) < 0; }).reverse().slice(0, 5);
+    h += '<div class="card"><div class="name">القادمة (' + up.length + ')</div>' + (up.length ? up.map(hwRow).join('') : '<div class="sub" style="margin-top:6px">لا يوجد شيء قادم.</div>') + '</div>';
+    if (past.length) h += '<div class="card"><div class="name">المنتهية</div>' + past.map(hwRow).join('') + '</div>';
     return h;
   }
 
@@ -1106,13 +1144,13 @@
     { id: 'a', t: 'الحضور', k: [['at', 'تسجيل الحضور'], ['rp', 'تقرير الصف'], ['sr', 'تقرير طالب'], ['wk', 'أسبوعي'], ['mp', 'شهري']] },
     { id: 'm', t: 'الدراسة', k: [['mk', 'العلامات'], ['sm', 'المذاكرة']] },
     { id: 'f', t: 'الأقساط', k: [['fe', 'الأقساط']] },
-    { id: 'n', t: 'الإعلانات', k: [['an', 'الإعلانات']] }
+    { id: 'n', t: 'الإعلانات', k: [['an', 'الإعلانات'], ['hw', 'واجبات وامتحانات']] }
   ];
   var lastIn = {};
 
   function render() {
     if (authState !== 'in') { app.innerHTML = authView(); return; }
-    var v = tab === 'st' ? studentsView() : tab === 'at' ? attView() : tab === 'rp' ? repView() : tab === 'mk' ? marksView() : tab === 'fe' ? feesView() : tab === 'an' ? annView() : tab === 'wk' ? wkView() : tab === 'mp' ? mpView() : tab === 'pt' ? portalView() : tab === 'sm' ? smView() : stuView();
+    var v = tab === 'st' ? studentsView() : tab === 'at' ? attView() : tab === 'rp' ? repView() : tab === 'mk' ? marksView() : tab === 'fe' ? feesView() : tab === 'an' ? annView() : tab === 'wk' ? wkView() : tab === 'mp' ? mpView() : tab === 'pt' ? portalView() : tab === 'sm' ? smView() : tab === 'hw' ? hwView() : stuView();
     var ph = '';
     if (tab === 'rp') ph = printHead('تقرير الصف الشهري');
     else if (tab === 'sr' && curStudent()) ph = printHead('تقرير الطالب: ' + curStudent().name, false, stuAll ? 'كل المدة' : 'الشهر: ' + month);
@@ -1449,7 +1487,7 @@
     if (!t) return;
     var nt0 = document.getElementById('nt'); if (nt0) noteDraft = nt0.value;
     var im0 = document.getElementById('imp'); if (im0) impDraft = im0.value;
-    captureAnn(); captureWk(); smCapture();
+    captureAnn(); captureWk(); smCapture(); hwCapture();
     var cr0 = document.getElementById('cr'), cs0 = curStudent();
     if (cr0 && cs0) certText = (cr0.value.trim() === certAuto(cs0).trim()) ? '' : cr0.value;
     var a = t.dataset.a, id = t.dataset.id;
@@ -1480,6 +1518,24 @@
     if (a === 'restore') { var rf = document.getElementById('rf'); if (rf) rf.click(); return; }
     if (a === 'tab') { tab = t.dataset.v; if (tab === 'sm') smLoad(); }
     else if (a === 'smsubj') { smSubj = t.dataset.v; }
+    else if (a === 'hwkind') { hwKind = t.dataset.v; }
+    else if (a === 'hwsubj') { hwSubj = t.dataset.v; }
+    else if (a === 'hwadd') {
+      var hwt = hwTitle.trim();
+      if (!hwSubj) { alert('اختر المادة.'); return; }
+      if (!hwt) { alert('اكتب وصف الواجب أو موضوع الامتحان.'); return; }
+      if (!hwDate || hwDays(hwDate) < 0) { alert('اختر تاريخاً صحيحاً (اليوم أو بعده).'); return; }
+      if (!db.hw) db.hw = [];
+      db.hw.push({ id: 'h' + Date.now(), k: hwKind, s: hwSubj, t: hwt, d: hwDate, ts: Date.now() });
+      db.hw = db.hw.slice(-100);
+      hwTitle = ''; save();
+      alert('تمت الإضافة. سيظهر للطلاب خلال لحظات.');
+    }
+    else if (a === 'hwdel') {
+      if (!confirm('حذف هذا الموعد من تطبيق الطلاب؟')) return;
+      db.hw = (db.hw || []).filter(function (x) { return x.id !== id; });
+      save();
+    }
     else if (a === 'stuall') { stuAll = !stuAll; }
     else if (a === 'bulkopen') { bulkOpen = !bulkOpen; }
     else if (a === 'pick') { captureDraft(); subj = t.dataset.v; }
@@ -1648,6 +1704,8 @@
   });
   app.addEventListener('input', function (e) {
     if (e.target.id === 'smt') { smTitle = e.target.value; return; }
+    if (e.target.id === 'hwt') { hwTitle = e.target.value; return; }
+    if (e.target.id === 'hwd') { hwDate = e.target.value; return; }
     if (e.target.id !== 'sq') return;
     var q = e.target.value.trim().toLowerCase(), its = app.querySelectorAll('.pitem');
     for (var i = 0; i < its.length; i++) its[i].style.display = (!q || its[i].textContent.toLowerCase().indexOf(q) >= 0) ? '' : 'none';
@@ -1724,14 +1782,14 @@
       var r = d.att[dt] || {};
       Object.keys(r).forEach(function (sid) { if (r[sid]) o['a/' + dt + '/' + sid] = r[sid]; });
     });
-    o.meta = JSON.stringify({ subjects: d.subjects || [], maxes: d.maxes || {}, ann: d.ann || [] });
+    o.meta = JSON.stringify({ subjects: d.subjects || [], maxes: d.maxes || {}, ann: d.ann || [], hw: d.hw || [] });
     return o;
   }
   function build(M) {
-    var d = { students: [], att: {}, marks: [], subjects: [], maxes: {}, ann: [] };
+    var d = { students: [], att: {}, marks: [], subjects: [], maxes: {}, ann: [], hw: [] };
     Object.keys(M).forEach(function (k) {
       try {
-        if (k === 'meta') { var m = JSON.parse(M[k]); d.subjects = m.subjects || []; d.maxes = m.maxes || {}; d.ann = m.ann || []; }
+        if (k === 'meta') { var m = JSON.parse(M[k]); d.subjects = m.subjects || []; d.maxes = m.maxes || {}; d.ann = m.ann || []; d.hw = m.hw || []; }
         else if (k.indexOf('s/') === 0) d.students.push(JSON.parse(M[k]));
         else if (k.indexOf('m/') === 0) d.marks.push(JSON.parse(M[k]));
         else if (k.indexOf('a/') === 0) { var p = k.split('/'); (d.att[p[1]] || (d.att[p[1]] = {}))[p[2]] = M[k]; }

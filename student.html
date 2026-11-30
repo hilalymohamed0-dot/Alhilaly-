@@ -31,8 +31,8 @@ input{width:100%;padding:12px;border-radius:10px;border:1px solid #cfc7ae;font:i
 button{font:inherit;cursor:pointer}
 .btn{background:var(--teal);color:#fff;border:0;border-radius:10px;padding:12px 16px;width:100%;margin-top:12px;font-weight:bold}
 .btn.alt{background:#fff;color:var(--teal);border:1px solid var(--teal)}
-nav{display:flex;gap:6px;margin-bottom:12px}
-nav button{flex:1;padding:10px 4px;border-radius:10px;border:1px solid var(--line);background:#fff;color:var(--ink)}
+nav{display:flex;gap:6px;margin-bottom:12px;overflow-x:auto;-webkit-overflow-scrolling:touch}
+nav button{flex:1 0 auto;white-space:nowrap;padding:10px 12px;border-radius:10px;border:1px solid var(--line);background:#fff;color:var(--ink)}
 nav button.on{background:var(--teal);color:#fff;border-color:var(--teal)}
 .boxes{display:flex;gap:8px}
 .box{flex:1;border:1px solid var(--line);border-radius:12px;padding:10px 4px;text-align:center;background:#fff}
@@ -59,6 +59,9 @@ select{font:inherit;padding:8px;border-radius:10px;border:1px solid #cfc7ae;back
 .pill{flex:0 0 auto;white-space:nowrap;padding:8px 14px;border-radius:999px;border:1px solid var(--line);background:#fff;color:var(--ink)}
 .pill.on{background:var(--teal);color:#fff;border-color:var(--teal)}
 .btn.sm{width:auto;margin-top:0;padding:9px 16px}
+.due{display:inline-block;padding:3px 10px;border-radius:999px;font-size:12px;background:#e3f1f1;color:var(--teal)}
+.due.hot{background:#fdeeed;color:#c0392b}
+.due.soon{background:#fff3df;color:#b26a00}
 button:active{transform:scale(.97)}
 .hello{background:linear-gradient(135deg,#fff,#fbf5e3);border-color:var(--gold)}
 .note{font-size:14px;margin-top:6px;line-height:1.7}
@@ -221,6 +224,26 @@ button:active{transform:scale(.97)}
     });
   }
 
+  // ==due==
+  function tdy() { var d = new Date(); return new Date(d - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10); }
+  function dueDays(x) { return Math.round((Date.parse(x + 'T12:00:00') - Date.parse(tdy() + 'T12:00:00')) / 86400000); }
+  function dueLeft(n) { return n === 0 ? 'اليوم' : n === 1 ? 'غداً' : n === 2 ? 'بعد يومين' : 'بعد ' + n + ' أيام'; }
+  function dueList() {
+    return ((data && data.hw) || []).map(function (x) { return { k: x.k, s: x.s, t: x.t, d: x.d, n: dueDays(x.d) }; })
+      .filter(function (x) { return x.n >= 0; }).sort(function (a, b) { return a.n - b.n; });
+  }
+  function dueView() {
+    var l = dueList();
+    if (!l.length) return '<div class="empty">لا توجد واجبات أو امتحانات قادمة 🎉</div>';
+    return l.map(function (x) {
+      var dt = x.d;
+      try { dt = new Date(x.d + 'T12:00:00').toLocaleDateString('ar-SY-u-nu-latn', { weekday: 'long', day: 'numeric', month: 'long' }); } catch (e) {}
+      return '<div class="card"><div class="row"><div><div class="name">' + (x.k === 'ex' ? '📝 امتحان ' : '📚 واجب ') + ico(x.s) + esc(x.s) + '</div><div class="sub" style="line-height:1.7">' + esc(x.t) + '<br>' + esc(dt) + '</div></div>' +
+        '<span class="due' + (x.n <= 1 ? ' hot' : x.n <= 3 ? ' soon' : '') + '">' + dueLeft(x.n) + '</span></div></div>';
+    }).join('');
+  }
+  // ==/due==
+
   // ==touch==
   var QUOTES = [
     'العلم نور، فاجعل كل يوم خطوة نحوه.',
@@ -252,6 +275,9 @@ button:active{transform:scale(.97)}
     var now = new Date(), hr = now.getHours();
     var greet = hr < 12 ? 'صباح الخير ☀️' : hr < 18 ? 'مساء الخير 🌤️' : 'مساء الخير 🌙';
     var notes = [], tot = (d.p || 0) + (d.l || 0) + (d.a || 0);
+    dueList().filter(function (x) { return x.n <= 1; }).slice(0, 2).forEach(function (x) {
+      notes.push('⏰ عندك ' + (x.k === 'ex' ? 'امتحان ' : 'واجب ') + x.s + ' ' + (x.n === 0 ? 'اليوم' : 'غداً') + '.');
+    });
     if (tot >= 5) notes.push(d.pc >= 95 ? 'حضورك ممتاز، استمر 👏' : d.pc >= 85 ? 'حضورك جيد، حافظ عليه.' : 'كل يوم حضور يفرق معك، حاول ألا تغيب.');
     var g = d.g && d.g.av;
     if (g !== null && g !== undefined) notes.push(g >= 85 ? 'معدلك العام ممتاز 🌟' : g >= 60 ? 'أداؤك جيد، وبقليل من المراجعة ترتفع علاماتك.' : 'راجع ملفات المذاكرة، فهي تساعدك على تحسين علاماتك.');
@@ -266,9 +292,9 @@ button:active{transform:scale(.97)}
   function mainView() {
     var d = data;
     function n(k, t) { return '<button class="' + (tab === k ? 'on' : '') + '" data-t="' + k + '">' + t + '</button>'; }
-    var v = tab === 'nt' ? ntView() : tab === 'at' ? attView() : tab === 'mk' ? marksView() : tab === 'sm' ? studyView() : feeView();
+    var v = tab === 'nt' ? ntView() : tab === 'at' ? attView() : tab === 'mk' ? marksView() : tab === 'sm' ? studyView() : tab === 'hw' ? dueView() : feeView();
     return welcomeCard() +
-      '<nav>' + n('at', 'الحضور') + n('mk', 'العلامات') + n('fe', 'الأقساط') + n('sm', 'المذاكرة') + '</nav>' + v +
+      '<nav>' + n('at', 'الحضور') + n('mk', 'العلامات') + n('fe', 'الأقساط') + n('sm', 'المذاكرة') + n('hw', 'المواعيد') + '</nav>' + v +
       '<button class="btn alt" id="out">تسجيل الخروج</button>';
   }
 
