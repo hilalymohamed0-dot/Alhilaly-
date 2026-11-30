@@ -289,12 +289,32 @@ button:active{transform:scale(.97)}
   }
   // ==/touch==
 
+  // ==sch==
+  var SC_DAYS = ['الأحد', 'الاثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة', 'السبت'], SC_ORDER = [6, 0, 1, 2, 3, 4, 5];
+  function scPill(x) {
+    var c = ((data && data.co) || {})[x[1]] || '#1a6f6f';
+    return '<div style="display:flex;align-items:center;gap:8px;margin-top:6px;padding:8px 10px;border-radius:10px;background:' + c + '22;border-right:6px solid ' + c + '">' +
+      '<span style="font-size:18px">' + (ico(x[1]).trim() || '📘') + '</span><b style="flex:1">' + esc(x[1]) + '</b>' +
+      '<span dir="ltr" style="font-size:13px">' + esc(x[2]) + ' – ' + esc(x[3]) + '</span></div>';
+  }
+  function scView() {
+    var sc = (data && data.sc) || [];
+    if (!sc.length) return '<div class="empty">لم يُنشر جدول الحصص بعد</div>';
+    var td = new Date().getDay();
+    return SC_ORDER.map(function (d) {
+      var l = sc.filter(function (x) { return x[0] === d; }).sort(function (a, b) { return a[2] < b[2] ? -1 : a[2] > b[2] ? 1 : 0; });
+      if (!l.length) return '';
+      return '<div class="card"' + (d === td ? ' style="border-color:var(--gold);background:#fbf5e3"' : '') + '><div class="name">' + SC_DAYS[d] + (d === td ? ' <span class="due">اليوم</span>' : '') + '</div>' + l.map(scPill).join('') + '</div>';
+    }).join('');
+  }
+  // ==/sch==
+
   function mainView() {
     var d = data;
     function n(k, t) { return '<button class="' + (tab === k ? 'on' : '') + '" data-t="' + k + '">' + t + '</button>'; }
-    var v = tab === 'nt' ? ntView() : tab === 'at' ? attView() : tab === 'mk' ? marksView() : tab === 'sm' ? studyView() : tab === 'hw' ? dueView() : feeView();
+    var v = tab === 'nt' ? ntView() : tab === 'at' ? attView() : tab === 'mk' ? marksView() : tab === 'sm' ? studyView() : tab === 'hw' ? dueView() : tab === 'sc' ? scView() : feeView();
     return welcomeCard() +
-      '<nav>' + n('at', 'الحضور') + n('mk', 'العلامات') + n('fe', 'الأقساط') + n('sm', 'المذاكرة') + n('hw', 'المواعيد') + '</nav>' + v +
+      '<nav>' + n('at', 'الحضور') + n('mk', 'العلامات') + n('fe', 'الأقساط') + n('sm', 'المذاكرة') + n('hw', 'المواعيد') + n('sc', 'الحصص') + '</nav>' + v +
       '<button class="btn alt" id="out">تسجيل الخروج</button>';
   }
 
