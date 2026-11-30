@@ -55,6 +55,10 @@ td.ls{text-align:right;line-height:1.7}
 select{font:inherit;padding:8px;border-radius:10px;border:1px solid #cfc7ae;background:#fff}
 .row{display:flex;justify-content:space-between;align-items:center;gap:8px}
 .scroll{overflow-x:auto}
+.pills{display:flex;gap:6px;overflow-x:auto;margin-bottom:12px}
+.pill{flex:0 0 auto;white-space:nowrap;padding:8px 14px;border-radius:999px;border:1px solid var(--line);background:#fff;color:var(--ink)}
+.pill.on{background:var(--teal);color:#fff;border-color:var(--teal)}
+.btn.sm{width:auto;margin-top:0;padding:9px 16px}
 </style>
 </head>
 <body>
@@ -72,6 +76,7 @@ select{font:inherit;padding:8px;border-radius:10px;border:1px solid #cfc7ae;back
   var STAFF = ['admin@alhilali.app', 'teacher1@alhilali.app'];
   var app = document.getElementById('app'), hsub = document.getElementById('hsub');
   var G = null, FS = null, AUTH = null, MA = null, FSM = null;
+  var stList = null, stSubj = '', stDl = '', stMsg = '';
   var data = null, tab = 'at', month = '', err = '', busy = false, unsub = null, ucode = '', fresh = {};
 
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
@@ -157,12 +162,67 @@ select{font:inherit;padding:8px;border-radius:10px;border:1px solid #cfc7ae;back
     }).join('') + '</div>';
   }
 
+  function fmtSize(b) { return b >= 1048576 ? (b / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(b / 1024)) + ' KB'; }
+  function studyView() {
+    if (!data.cid) return '<div class="empty">ستظهر ملفات المذاكرة هنا بعد أن تحدّث الإدارة بياناتك.</div>';
+    var msg = stMsg ? '<div class="card"><div class="sub" style="line-height:1.8">' + esc(stMsg) + '</div></div>' : '';
+    if (stList === null) return msg + '<div class="empty">جارٍ تحميل الملفات...</div>';
+    if (!stList.length) return msg + '<div class="empty">لا توجد ملفات مذاكرة بعد</div>';
+    var subs = [];
+    stList.forEach(function (f) { if (subs.indexOf(f.s) < 0) subs.push(f.s); });
+    if (!stSubj || subs.indexOf(stSubj) < 0) stSubj = subs[0];
+    var h = msg + '<div class="pills">' + subs.map(function (x) {
+      return '<button class="pill' + (x === stSubj ? ' on' : '') + '" data-sj="' + esc(x) + '">' + esc(x) + '</button>';
+    }).join('') + '</div>';
+    stList.filter(function (f) { return f.s === stSubj; }).forEach(function (f) {
+      h += '<div class="card"><div class="row"><div><div class="name">' + esc(f.t) + '</div><div class="sub"><span dir="ltr">' + esc(new Date(f.w || 0).toISOString().slice(0, 10)) + '</span> · ' + fmtSize(f.sz || 0) + '</div></div>' +
+        '<button class="btn sm" data-dl="' + esc(f.id) + '"' + (stDl ? ' disabled' : '') + '>' + (stDl === f.id ? 'جارٍ التحميل...' : 'تحميل') + '</button></div></div>';
+    });
+    return h;
+  }
+  function stLoadList() {
+    if (!data || !data.cid || !FSM || !FS) return;
+    FSM.getDocs(FSM.query(FSM.collection(FS, 'study'), FSM.where('c', '==', data.cid))).then(function (snap) {
+      var a = [];
+      snap.forEach(function (d) { var o = d.data(); o.id = d.id; a.push(o); });
+      a.sort(function (x, y) { return (y.w || 0) - (x.w || 0); });
+      stList = a; render();
+    }).catch(function (e) {
+      console.log(e); if (stList === null) stList = [];
+      stMsg = 'تعذّر تحميل الملفات. تأكد من الإنترنت ثم أعد المحاولة.'; render();
+    });
+  }
+  function stDownload(id) {
+    var f = (stList || []).filter(function (x) { return x.id === id; })[0];
+    if (!f || stDl) return;
+    stDl = id; stMsg = ''; render();
+    FSM.getDocs(FSM.collection(FS, 'study', id, 'chunks')).then(function (snap) {
+      var parts = [];
+      snap.forEach(function (d) { parts.push([d.id, d.data().d || '']); });
+      parts.sort(function (x, y) { return x[0] < y[0] ? -1 : 1; });
+      if (parts.length !== f.n) throw new Error('incomplete');
+      var bytes = parts.map(function (p) {
+        var bin = atob(p[1]), u = new Uint8Array(bin.length);
+        for (var i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i);
+        return u;
+      });
+      var url = URL.createObjectURL(new Blob(bytes, { type: f.m || 'application/octet-stream' }));
+      var a = document.createElement('a');
+      a.href = url; a.download = String(f.t || 'file').replace(/[\\\/:*?"<>|]/g, '_') + '.' + (f.x || 'pdf');
+      document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(function () { URL.revokeObjectURL(url); }, 60000);
+      stDl = ''; stMsg = '✓ تم تحميل الملف. افتحه من إشعار التحميل أو من مجلد التنزيلات.'; render();
+    }).catch(function (e) {
+      console.log(e); stDl = ''; stMsg = 'تعذّر تحميل الملف. تأكد من الإنترنت ثم أعد المحاولة.'; render();
+    });
+  }
+
   function mainView() {
     var d = data;
     function n(k, t) { return '<button class="' + (tab === k ? 'on' : '') + '" data-t="' + k + '">' + t + '</button>'; }
-    var v = tab === 'nt' ? ntView() : tab === 'at' ? attView() : tab === 'mk' ? marksView() : feeView();
+    var v = tab === 'nt' ? ntView() : tab === 'at' ? attView() : tab === 'mk' ? marksView() : tab === 'sm' ? studyView() : feeView();
     return '<div class="card"><div class="name">' + esc(d.name) + '</div><div class="sub">' + esc(d.cls) + (d.upd ? ' · آخر تحديث: <span dir="ltr">' + esc(d.upd) + '</span>' : '') + '</div></div>' +
-      '<nav>' + n('at', 'الحضور') + n('mk', 'العلامات') + n('fe', 'الأقساط') + '</nav>' + v +
+      '<nav>' + n('at', 'الحضور') + n('mk', 'العلامات') + n('fe', 'الأقساط') + n('sm', 'المذاكرة') + '</nav>' + v +
       '<button class="btn alt" id="out">تسجيل الخروج</button>';
   }
 
@@ -209,8 +269,10 @@ select{font:inherit;padding:8px;border-radius:10px;border:1px solid #cfc7ae;back
   app.addEventListener('click', function (ev) {
     var t = ev.target.closest('button'); if (!t) return;
     if (t.id === 'go') doLogin();
-    else if (t.id === 'out') { stopWatch(); data = null; tab = 'at'; fresh = {}; MA.signOut(AUTH); }
-    else if (t.dataset.t) { tab = t.dataset.t; fresh = {}; render(); }
+    else if (t.id === 'out') { stopWatch(); data = null; tab = 'at'; fresh = {}; stList = null; stSubj = ''; stMsg = ''; stDl = ''; MA.signOut(AUTH); }
+    else if (t.dataset.dl) { stDownload(t.dataset.dl); }
+    else if (t.dataset.sj) { stSubj = t.dataset.sj; stMsg = ''; render(); }
+    else if (t.dataset.t) { tab = t.dataset.t; fresh = {}; stMsg = ''; render(); if (tab === 'sm') stLoadList(); }
   });
   document.getElementById('bell').addEventListener('click', function () { if (!data) return; tab = 'nt'; render(); window.scrollTo(0, 0); });
   app.addEventListener('change', function (ev) { if (ev.target.id === 'mon') { month = ev.target.value; render(); } });

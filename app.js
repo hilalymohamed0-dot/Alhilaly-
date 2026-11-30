@@ -64,6 +64,7 @@
   var tab = 'st', date = today(), month = today().slice(0, 7), sel = '', app = document.getElementById('app');
   var subj = '', exTitle = '', exMax = '100', exMaxFor = '', exDate = today(), draft = {}, mkmode = 'in', stuAll = false, stuOpen = false, bulkOpen = false, noteKind = 'gen', noteDraft = '', impOpen = false, impDraft = '', feeFilter = 'all', feeOpen = '', annKind = 'exam', annTitle = '', annD1 = '', annD2 = '', annText = '', certKind = 'top', certText = '';
   var wkEnd = today(), wkExtra = '', frExtra = '', mpBusy = false;
+  var smSubj = '', smTitle = '', smFile = null, smBusy = '', smMsg = '', smList = null, smLoading = false;
 
   function normName(x) { return String(x || '').replace(/\s+/g, ' ').trim().toLowerCase(); }
   function parseImport(text) {
@@ -863,7 +864,7 @@
       mk.push({ s: sj, e: ex.map(function (m) { return { t: m.title, d: m.date, v: m.scores[s.id], m: m.max }; }), av: subjAvg(s.id, sj), rk: rk(subjRank(s.id, sj)) });
     });
     return {
-      v: 1, name: s.name, cls: TITLE, upd: today(), at: at, p: p, l: l, a: a, pc: t ? Math.round((p + l) / t * 100) : 0,
+      v: 1, cid: CLS, name: s.name, cls: TITLE, upd: today(), at: at, p: p, l: l, a: a, pc: t ? Math.round((p + l) / t * 100) : 0,
       nt: nts, mk: mk, g: { av: genAvg(s.id), rk: rk(genRank(s.id)) },
       fee: { t: s.fee || 0, paid: feePaid(s), left: feeLeft(s), pays: feePays(s).map(function (x) { return { d: x.d, a: x.a }; }) }
     };
@@ -965,10 +966,129 @@
     return h;
   }
 
+  // ===== ملف المذاكرة (ملفات PDF وصور للطلاب) =====
+  var SM_MAX = 8 * 1024 * 1024, SM_CH = 700000;
+  function fmtSize(b) { return b >= 1048576 ? (b / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(b / 1024)) + ' KB'; }
+  function smPad(i) { return String(1000 + i).slice(1); }
+  function smCapture() { var t = document.getElementById('smt'); if (t) smTitle = t.value; }
+  function smView() {
+    var subs = db.subjects || [];
+    if (!subs.length) return '<div class="empty">أضف المواد أولاً</div>';
+    if (!smSubj || subs.indexOf(smSubj) < 0) smSubj = subs[0];
+    var chips = '<div class="chips noprint">' + subs.map(function (x) {
+      return '<button class="chip' + (smSubj === x ? ' on' : '') + '" data-a="smsubj" data-v="' + esc(x) + '">' + esc(x) + '</button>';
+    }).join('') + '</div>';
+    var h = '<div class="card"><div class="name">رفع ملف مذاكرة لـ ' + esc(TITLE) + '</div>' + chips +
+      '<input id="smt" placeholder="عنوان الملف (مثال: مذاكرة الجبر - الوحدة الأولى)" value="' + esc(smTitle) + '" style="margin-top:8px">' +
+      '<input type="file" id="smf" accept="application/pdf,image/*" style="display:none">' +
+      '<button class="btn x" data-a="smpick" style="margin-top:8px;width:100%"' + (smBusy ? ' disabled' : '') + '>اختيار ملف PDF أو صورة</button>' +
+      '<div class="sub" style="margin-top:6px;line-height:1.8">' + (smFile ? '📎 ' + esc(smFile.name) + ' (' + fmtSize(smFile.size) + ')' : 'لم يتم اختيار ملف') + '</div>' +
+      '<button class="btn" data-a="smup" style="margin-top:8px;width:100%"' + (smBusy ? ' disabled' : '') + '>' + (smBusy ? esc(smBusy) : 'رفع الملف للطلاب') + '</button>' +
+      '<div class="sub" style="margin-top:6px;line-height:1.8">الحد الأقصى 8 ميغا للملف. الصور تُضغط تلقائياً. الملف يظهر عند طلاب ' + esc(TITLE) + ' فقط.</div>' +
+      (smMsg ? '<div class="sub" style="margin-top:6px;color:#1a6f6f">' + esc(smMsg) + '</div>' : '') + '</div>';
+    if (smList === null) return h + '<div class="empty">' + (smLoading ? 'جارٍ تحميل الملفات...' : '') + '</div>';
+    if (!smList.length) return h + '<div class="empty">لا توجد ملفات مذاكرة بعد</div>';
+    var by = {}, order = [];
+    smList.forEach(function (f) { if (!by[f.s]) { by[f.s] = []; order.push(f.s); } by[f.s].push(f); });
+    order.forEach(function (sj) {
+      h += '<div class="card"><div class="name">' + esc(sj) + '</div>' + by[sj].map(function (f) {
+        return '<div class="row" style="margin-top:8px;gap:8px"><div class="sub" style="line-height:1.7;flex:1"><b>' + esc(f.t) + '</b><br><span dir="ltr">' + esc(new Date(f.w || 0).toISOString().slice(0, 10)) + '</span> · ' + fmtSize(f.sz || 0) +
+          '</div><button class="btn x" data-a="smdel" data-id="' + esc(f.id) + '">حذف</button></div>';
+      }).join('') + '</div>';
+    });
+    return h;
+  }
+  function smLoad() {
+    if (!fs || !FX) return;
+    smLoading = true; render();
+    FX.getDocs(FX.query(FX.collection(fs, 'study'), FX.where('c', '==', CLS))).then(function (snap) {
+      var a = [];
+      snap.forEach(function (d) { var o = d.data(); o.id = d.id; a.push(o); });
+      a.sort(function (x, y) { return (y.w || 0) - (x.w || 0); });
+      smList = a; smLoading = false; render();
+    }).catch(function (e) {
+      console.log('study', e); smLoading = false; if (smList === null) smList = [];
+      smMsg = (e && e.code === 'permission-denied') ? 'لا توجد صلاحية. أضف قواعد المذاكرة في Firebase أولاً.' : 'تعذّر تحميل الملفات. تأكد من الإنترنت.';
+      render();
+    });
+  }
+  function smCompress(f) {
+    return new Promise(function (res, rej) {
+      var url = URL.createObjectURL(f), im = new Image();
+      im.onload = function () {
+        var r = Math.min(1, 1800 / Math.max(im.width, im.height)), c = document.createElement('canvas');
+        c.width = Math.round(im.width * r); c.height = Math.round(im.height * r);
+        var cx = c.getContext('2d'); cx.fillStyle = '#fff'; cx.fillRect(0, 0, c.width, c.height); cx.drawImage(im, 0, 0, c.width, c.height);
+        URL.revokeObjectURL(url);
+        c.toBlob(function (b) { if (b) res(b); else rej(new Error('img')); }, 'image/jpeg', 0.82);
+      };
+      im.onerror = function () { URL.revokeObjectURL(url); rej(new Error('img')); };
+      im.src = url;
+    });
+  }
+  function smB64(blob) {
+    return new Promise(function (res, rej) {
+      var fr = new FileReader();
+      fr.onload = function () { res(String(fr.result).split(',')[1] || ''); };
+      fr.onerror = function () { rej(new Error('read')); };
+      fr.readAsDataURL(blob);
+    });
+  }
+  function smDelChunks(id, n) {
+    var p = Promise.resolve();
+    for (var j = 0; j < n; j++) (function (k) { p = p.then(function () { return FX.deleteDoc(FX.doc(fs, 'study', id, 'chunks', smPad(k))); }).catch(function () {}); })(j);
+    return p;
+  }
+  function smUpload() {
+    smCapture();
+    if (smBusy) return;
+    if (!fs || !FX || !navigator.onLine) { alert('تأكد من الاتصال بالإنترنت ثم أعد المحاولة.'); return; }
+    var title = smTitle.trim();
+    if (!smSubj) { alert('اختر المادة.'); return; }
+    if (!title) { alert('اكتب عنوان الملف.'); return; }
+    if (!smFile) { alert('اختر ملفاً.'); return; }
+    var f = smFile, isPdf = f.type === 'application/pdf' || /\.pdf$/i.test(f.name), isImg = /^image\//.test(f.type);
+    if (!isPdf && !isImg) { alert('المسموح: ملف PDF أو صورة فقط.'); return; }
+    var id = 'f' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), written = 0, pr, info;
+    smBusy = 'جارٍ تجهيز الملف...'; smMsg = ''; render();
+    pr = isPdf ? Promise.resolve(f) : smCompress(f);
+    pr.then(function (blob) {
+      info = { size: blob.size, mime: isPdf ? 'application/pdf' : 'image/jpeg', ext: isPdf ? 'pdf' : 'jpg' };
+      if (blob.size > SM_MAX) throw new Error('big');
+      return smB64(blob);
+    }).then(function (b64) {
+      var n = Math.ceil(b64.length / SM_CH);
+      function next() {
+        if (written >= n) return Promise.resolve();
+        smBusy = 'جارٍ الرفع ' + (written + 1) + ' من ' + n + '...'; render();
+        return FX.setDoc(FX.doc(fs, 'study', id, 'chunks', smPad(written)), { d: b64.slice(written * SM_CH, (written + 1) * SM_CH) }).then(function () { written++; return next(); });
+      }
+      return next().then(function () {
+        return FX.setDoc(FX.doc(fs, 'study', id), { c: CLS, s: smSubj, t: title, n: n, sz: info.size, m: info.mime, x: info.ext, w: Date.now(), by: curEmail });
+      });
+    }).then(function () {
+      smTitle = ''; smFile = null; smBusy = ''; smMsg = '✓ تم رفع الملف وصار ظاهراً للطلاب.'; smLoad();
+    }).catch(function (e) {
+      console.log('upload', e);
+      smBusy = '';
+      smMsg = (e && e.message === 'big') ? 'حجم الملف أكبر من 8 ميغا. صغّر الملف ثم أعد المحاولة.' :
+        (e && e.code === 'permission-denied') ? 'لا توجد صلاحية. أضف قواعد المذاكرة في Firebase أولاً.' : 'فشل الرفع. تأكد من الإنترنت وأعد المحاولة.';
+      smDelChunks(id, written + 1); render();
+    });
+  }
+  function smDel(id) {
+    var f = (smList || []).filter(function (x) { return x.id === id; })[0];
+    if (!f || !fs || !FX) return;
+    if (!confirm('حذف الملف "' + f.t + '" من تطبيق الطلاب؟')) return;
+    FX.deleteDoc(FX.doc(fs, 'study', id)).then(function () { return smDelChunks(id, f.n || 0); }).then(function () {
+      smMsg = '✓ تم حذف الملف.'; smLoad();
+    }).catch(function (e) { console.log('del', e); smMsg = 'تعذّر الحذف. أعد المحاولة.'; render(); });
+  }
+
   var GROUPS = [
     { id: 's', t: 'الطلاب', k: [['st', 'قائمة الطلاب'], ['pt', 'البوابة']] },
     { id: 'a', t: 'الحضور', k: [['at', 'تسجيل الحضور'], ['rp', 'تقرير الصف'], ['sr', 'تقرير طالب'], ['wk', 'أسبوعي'], ['mp', 'شهري']] },
-    { id: 'm', t: 'العلامات', k: [['mk', 'العلامات']] },
+    { id: 'm', t: 'الدراسة', k: [['mk', 'العلامات'], ['sm', 'المذاكرة']] },
     { id: 'f', t: 'الأقساط', k: [['fe', 'الأقساط']] },
     { id: 'n', t: 'الإعلانات', k: [['an', 'الإعلانات']] }
   ];
@@ -976,7 +1096,7 @@
 
   function render() {
     if (authState !== 'in') { app.innerHTML = authView(); return; }
-    var v = tab === 'st' ? studentsView() : tab === 'at' ? attView() : tab === 'rp' ? repView() : tab === 'mk' ? marksView() : tab === 'fe' ? feesView() : tab === 'an' ? annView() : tab === 'wk' ? wkView() : tab === 'mp' ? mpView() : tab === 'pt' ? portalView() : stuView();
+    var v = tab === 'st' ? studentsView() : tab === 'at' ? attView() : tab === 'rp' ? repView() : tab === 'mk' ? marksView() : tab === 'fe' ? feesView() : tab === 'an' ? annView() : tab === 'wk' ? wkView() : tab === 'mp' ? mpView() : tab === 'pt' ? portalView() : tab === 'sm' ? smView() : stuView();
     var ph = '';
     if (tab === 'rp') ph = printHead('تقرير الصف الشهري');
     else if (tab === 'sr' && curStudent()) ph = printHead('تقرير الطالب: ' + curStudent().name, false, stuAll ? 'كل المدة' : 'الشهر: ' + month);
@@ -1313,7 +1433,7 @@
     if (!t) return;
     var nt0 = document.getElementById('nt'); if (nt0) noteDraft = nt0.value;
     var im0 = document.getElementById('imp'); if (im0) impDraft = im0.value;
-    captureAnn(); captureWk();
+    captureAnn(); captureWk(); smCapture();
     var cr0 = document.getElementById('cr'), cs0 = curStudent();
     if (cr0 && cs0) certText = (cr0.value.trim() === certAuto(cs0).trim()) ? '' : cr0.value;
     var a = t.dataset.a, id = t.dataset.id;
@@ -1338,8 +1458,12 @@
     if (a === 'sendpdf') { sendPDF(t); return; }
     if (a === 'mpnext') { mpSend(t); return; }
     if (a === 'backup') { makeBackup(); return; }
+    if (a === 'smpick') { var smi = document.getElementById('smf'); if (smi) smi.click(); return; }
+    if (a === 'smup') { smUpload(); return; }
+    if (a === 'smdel') { smDel(t.dataset.id); return; }
     if (a === 'restore') { var rf = document.getElementById('rf'); if (rf) rf.click(); return; }
-    if (a === 'tab') { tab = t.dataset.v; }
+    if (a === 'tab') { tab = t.dataset.v; if (tab === 'sm') smLoad(); }
+    else if (a === 'smsubj') { smSubj = t.dataset.v; }
     else if (a === 'stuall') { stuAll = !stuAll; }
     else if (a === 'bulkopen') { bulkOpen = !bulkOpen; }
     else if (a === 'pick') { captureDraft(); subj = t.dataset.v; }
@@ -1503,9 +1627,11 @@
     if (e.target.id === 'mo' && e.target.value) { month = e.target.value; render(); }
     if (e.target.id === 'sel' && e.target.value) { sel = e.target.value; render(); }
     if (e.target.id === 'sj' && e.target.value) { captureDraft(); subj = e.target.value; render(); }
+    if (e.target.id === 'smf' && e.target.files && e.target.files[0]) { smCapture(); smFile = e.target.files[0]; smMsg = ''; render(); }
     if (e.target.id === 'rf' && e.target.files && e.target.files[0] && isAdmin) { restoreFrom(e.target.files[0]); }
   });
   app.addEventListener('input', function (e) {
+    if (e.target.id === 'smt') { smTitle = e.target.value; return; }
     if (e.target.id !== 'sq') return;
     var q = e.target.value.trim().toLowerCase(), its = app.querySelectorAll('.pitem');
     for (var i = 0; i < its.length; i++) its[i].style.display = (!q || its[i].textContent.toLowerCase().indexOf(q) >= 0) ? '' : 'none';
