@@ -59,6 +59,10 @@ select{font:inherit;padding:8px;border-radius:10px;border:1px solid #cfc7ae;back
 .pill{flex:0 0 auto;white-space:nowrap;padding:8px 14px;border-radius:999px;border:1px solid var(--line);background:#fff;color:var(--ink)}
 .pill.on{background:var(--teal);color:#fff;border-color:var(--teal)}
 .btn.sm{width:auto;margin-top:0;padding:9px 16px}
+button:active{transform:scale(.97)}
+.hello{background:linear-gradient(135deg,#fff,#fbf5e3);border-color:var(--gold)}
+.note{font-size:14px;margin-top:6px;line-height:1.7}
+.quote{margin-top:10px;padding-top:8px;border-top:1px dashed var(--line);color:#8a6d12;font-size:13px;line-height:1.8}
 </style>
 </head>
 <body>
@@ -120,7 +124,7 @@ select{font:inherit;padding:8px;border-radius:10px;border:1px solid #cfc7ae;back
     var d = data;
     if (!d.mk.length) return '<div class="empty">لا توجد علامات مسجلة بعد</div>';
     var rows = d.mk.map(function (r) {
-      return '<tr><td class="nm">' + esc(r.s) + '</td><td class="ls">' + r.e.map(function (x) { return esc(x.t) + ' (' + esc(x.d) + '): <b>' + x.v + '</b> / ' + x.m; }).join('<br>') +
+      return '<tr><td class="nm">' + ico(r.s) + esc(r.s) + '</td><td class="ls">' + r.e.map(function (x) { return esc(x.t) + ' (' + esc(x.d) + '): <b>' + x.v + '</b> / ' + x.m; }).join('<br>') +
         '</td><td><b class="' + (r.av < 50 ? 'low' : '') + '">' + r.av + '%</b></td><td>' + esc(r.rk) + '</td></tr>';
     }).join('');
     var g = d.g || {};
@@ -172,7 +176,7 @@ select{font:inherit;padding:8px;border-radius:10px;border:1px solid #cfc7ae;back
     stList.forEach(function (f) { if (subs.indexOf(f.s) < 0) subs.push(f.s); });
     if (!stSubj || subs.indexOf(stSubj) < 0) stSubj = subs[0];
     var h = msg + '<div class="pills">' + subs.map(function (x) {
-      return '<button class="pill' + (x === stSubj ? ' on' : '') + '" data-sj="' + esc(x) + '">' + esc(x) + '</button>';
+      return '<button class="pill' + (x === stSubj ? ' on' : '') + '" data-sj="' + esc(x) + '">' + ico(x) + esc(x) + '</button>';
     }).join('') + '</div>';
     stList.filter(function (f) { return f.s === stSubj; }).forEach(function (f) {
       h += '<div class="card"><div class="row"><div><div class="name">' + esc(f.t) + '</div><div class="sub"><span dir="ltr">' + esc(new Date(f.w || 0).toISOString().slice(0, 10)) + '</span> · ' + fmtSize(f.sz || 0) + '</div></div>' +
@@ -217,11 +221,53 @@ select{font:inherit;padding:8px;border-radius:10px;border:1px solid #cfc7ae;back
     });
   }
 
+  // ==touch==
+  var QUOTES = [
+    'العلم نور، فاجعل كل يوم خطوة نحوه.',
+    'النجاح يبدأ بقرار صغير كل يوم.',
+    'من جدّ وجد، ومن زرع حصد.',
+    'المذاكرة المنتظمة أفضل من السهر ليلة الامتحان.',
+    'اسأل حين لا تفهم، فالسؤال بداية المعرفة.',
+    'لا تقارن نفسك بغيرك، قارن نفسك بالأمس.',
+    'الوقت كالسيف، فاستثمر دقائقك.',
+    'المثابرة تحوّل الصعب إلى سهل.',
+    'ابدأ بالمادة الأصعب وأنت في أوج نشاطك.',
+    'خذ فترات راحة قصيرة، فالعقل يحتاج إلى استراحة.',
+    'تنظيم وقتك نصف النجاح.',
+    'اكتب ما تتعلمه بأسلوبك، فيثبت في ذاكرتك أكثر.',
+    'نم جيداً قبل الامتحان، فالذاكرة تقوى بالنوم.',
+    'الخطأ جزء من التعلّم، تعلّم منه وامضِ.',
+    'ثقتك بنفسك أولى خطوات التفوق.',
+    'خصّص لكل مادة وقتاً محدداً في يومك.',
+    'كل صفحة تقرؤها اليوم تخفف عنك غداً.'
+  ];
+  function ico(n) {
+    var m = [['رياض', '🧮'], ['فيزياء', '⚛️'], ['كيمياء', '🧪'], ['علوم', '🔬'], ['عرب', '📖'], ['انكليز', '🔤'], ['إنجليز', '🔤'], ['فرنس', '🗼'], ['اجتماع', '🌍'], ['دين', '🕌'], ['ديان', '🕌'], ['تاريخ', '📜'], ['جغراف', '🗺️']];
+    n = String(n || '');
+    for (var i = 0; i < m.length; i++) if (n.indexOf(m[i][0]) >= 0) return m[i][1] + ' ';
+    return '';
+  }
+  function welcomeCard() {
+    var d = data, first = String(d.name || '').trim().split(/\s+/)[0];
+    var now = new Date(), hr = now.getHours();
+    var greet = hr < 12 ? 'صباح الخير ☀️' : hr < 18 ? 'مساء الخير 🌤️' : 'مساء الخير 🌙';
+    var notes = [], tot = (d.p || 0) + (d.l || 0) + (d.a || 0);
+    if (tot >= 5) notes.push(d.pc >= 95 ? 'حضورك ممتاز، استمر 👏' : d.pc >= 85 ? 'حضورك جيد، حافظ عليه.' : 'كل يوم حضور يفرق معك، حاول ألا تغيب.');
+    var g = d.g && d.g.av;
+    if (g !== null && g !== undefined) notes.push(g >= 85 ? 'معدلك العام ممتاز 🌟' : g >= 60 ? 'أداؤك جيد، وبقليل من المراجعة ترتفع علاماتك.' : 'راجع ملفات المذاكرة، فهي تساعدك على تحسين علاماتك.');
+    var q = QUOTES[Math.floor((now.getTime() - now.getTimezoneOffset() * 60000) / 86400000) % QUOTES.length];
+    return '<div class="card hello"><div class="name">' + greet + ' ' + esc(first) + '</div>' +
+      notes.map(function (x) { return '<div class="note">' + esc(x) + '</div>'; }).join('') +
+      '<div class="sub" style="margin-top:6px">' + esc(d.cls) + (d.upd ? ' · آخر تحديث: <span dir="ltr">' + esc(d.upd) + '</span>' : '') + '</div>' +
+      '<div class="quote">«' + esc(q) + '»</div></div>';
+  }
+  // ==/touch==
+
   function mainView() {
     var d = data;
     function n(k, t) { return '<button class="' + (tab === k ? 'on' : '') + '" data-t="' + k + '">' + t + '</button>'; }
     var v = tab === 'nt' ? ntView() : tab === 'at' ? attView() : tab === 'mk' ? marksView() : tab === 'sm' ? studyView() : feeView();
-    return '<div class="card"><div class="name">' + esc(d.name) + '</div><div class="sub">' + esc(d.cls) + (d.upd ? ' · آخر تحديث: <span dir="ltr">' + esc(d.upd) + '</span>' : '') + '</div></div>' +
+    return welcomeCard() +
       '<nav>' + n('at', 'الحضور') + n('mk', 'العلامات') + n('fe', 'الأقساط') + n('sm', 'المذاكرة') + '</nav>' + v +
       '<button class="btn alt" id="out">تسجيل الخروج</button>';
   }
