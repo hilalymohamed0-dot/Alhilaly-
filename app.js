@@ -975,10 +975,12 @@
     var subs = db.subjects || [];
     if (!subs.length) return '<div class="empty">أضف المواد أولاً</div>';
     if (!smSubj || subs.indexOf(smSubj) < 0) smSubj = subs[0];
+    var cnt = {};
+    (smList || []).forEach(function (f) { cnt[f.s] = (cnt[f.s] || 0) + 1; });
     var chips = '<div class="chips noprint">' + subs.map(function (x) {
-      return '<button class="chip' + (smSubj === x ? ' on' : '') + '" data-a="smsubj" data-v="' + esc(x) + '">' + esc(x) + '</button>';
+      return '<button class="chip' + (smSubj === x ? ' on' : '') + '" data-a="smsubj" data-v="' + esc(x) + '">' + esc(x) + (cnt[x] ? ' (' + cnt[x] + ')' : '') + '</button>';
     }).join('') + '</div>';
-    var h = '<div class="card"><div class="name">رفع ملف مذاكرة لـ ' + esc(TITLE) + '</div>' + chips +
+    var h = '<div class="card"><div class="name">مذاكرات ' + esc(TITLE) + '</div><div class="sub" style="margin-top:4px">اختر المادة، ثم ارفع الملف أو تصفّح ملفاتها.</div>' + chips +
       '<input id="smt" placeholder="عنوان الملف (مثال: مذاكرة الجبر - الوحدة الأولى)" value="' + esc(smTitle) + '" style="margin-top:8px">' +
       '<input type="file" id="smf" accept="application/pdf,image/*" style="display:none">' +
       '<button class="btn x" data-a="smpick" style="margin-top:8px;width:100%"' + (smBusy ? ' disabled' : '') + '>اختيار ملف PDF أو صورة</button>' +
@@ -987,11 +989,10 @@
       '<div class="sub" style="margin-top:6px;line-height:1.8">الحد الأقصى 8 ميغا للملف. الصور تُضغط تلقائياً. الملف يظهر عند طلاب ' + esc(TITLE) + ' فقط.</div>' +
       (smMsg ? '<div class="sub" style="margin-top:6px;color:#1a6f6f">' + esc(smMsg) + '</div>' : '') + '</div>';
     if (smList === null) return h + '<div class="empty">' + (smLoading ? 'جارٍ تحميل الملفات...' : '') + '</div>';
-    if (!smList.length) return h + '<div class="empty">لا توجد ملفات مذاكرة بعد</div>';
-    var by = {}, order = [];
-    smList.forEach(function (f) { if (!by[f.s]) { by[f.s] = []; order.push(f.s); } by[f.s].push(f); });
-    order.forEach(function (sj) {
-      h += '<div class="card"><div class="name">' + esc(sj) + '</div>' + by[sj].map(function (f) {
+    var mine = smList.filter(function (f) { return f.s === smSubj; });
+    if (!mine.length) return h + '<div class="empty">لا توجد ملفات في مادة ' + esc(smSubj) + ' بعد</div>';
+    [smSubj].forEach(function (sj) {
+      h += '<div class="card"><div class="name">ملفات ' + esc(sj) + ' (' + mine.length + ')</div>' + mine.map(function (f) {
         return '<div class="row" style="margin-top:8px;gap:8px"><div class="sub" style="line-height:1.7;flex:1"><b>' + esc(f.t) + '</b><br><span dir="ltr">' + esc(new Date(f.w || 0).toISOString().slice(0, 10)) + '</span> · ' + fmtSize(f.sz || 0) +
           '</div><button class="btn x" data-a="smdel" data-id="' + esc(f.id) + '">حذف</button></div>';
       }).join('') + '</div>';
