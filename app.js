@@ -776,7 +776,7 @@
     if (exMaxFor !== subj) { exMax = String(db.maxes[subj] || 100); exMaxFor = subj; }
     if (!db.students.length) return marksTop() + '<div class="empty">أضف الطلاب أولاً من تبويب الطلاب</div>';
     var chips = '<div class="chips">' + db.subjects.map(function (x) {
-      return '<button class="chip' + (x === subj ? ' on' : '') + '" data-a="pick" data-v="' + esc(x) + '">' + esc(x) + (db.maxes[x] ? '<small>' + db.maxes[x] + '</small>' : '') + '</button>';
+      return '<button class="chip' + (x === subj ? ' on' : '') + '" data-a="pick" data-v="' + esc(x) + '">' + ico(x) + esc(x) + (db.maxes[x] ? '<small>' + db.maxes[x] + '</small>' : '') + '</button>';
     }).join('') + '</div>';
     var h = marksTop() + '<div class="card">' + chips +
       '<input id="exn" placeholder="اسم الامتحان (مثل: مذاكرة أولى)" value="' + esc(exTitle) + '" style="margin-top:8px">' +
@@ -977,6 +977,12 @@
 
   // ===== ملف المذاكرة (ملفات PDF وصور للطلاب) =====
   var SM_MAX = 8 * 1024 * 1024, SM_CH = 700000;
+  function ico(n) {
+    var m = [['رياض', '🧮'], ['فيزياء', '⚛️'], ['كيمياء', '🧪'], ['علوم', '🔬'], ['عرب', '📖'], ['انكليز', '🔤'], ['إنجليز', '🔤'], ['فرنس', '🗼'], ['اجتماع', '🌍'], ['دين', '🕌'], ['ديان', '🕌'], ['تاريخ', '📜'], ['جغراف', '🗺️']];
+    n = String(n || '');
+    for (var i = 0; i < m.length; i++) if (n.indexOf(m[i][0]) >= 0) return m[i][1] + ' ';
+    return '';
+  }
   function fmtSize(b) { return b >= 1048576 ? (b / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(b / 1024)) + ' KB'; }
   function smPad(i) { return String(1000 + i).slice(1); }
   function smCapture() { var t = document.getElementById('smt'); if (t) smTitle = t.value; }
@@ -987,7 +993,7 @@
     var cnt = {};
     (smList || []).forEach(function (f) { cnt[f.s] = (cnt[f.s] || 0) + 1; });
     var chips = '<div class="chips noprint">' + subs.map(function (x) {
-      return '<button class="chip' + (smSubj === x ? ' on' : '') + '" data-a="smsubj" data-v="' + esc(x) + '">' + esc(x) + (cnt[x] ? ' (' + cnt[x] + ')' : '') + '</button>';
+      return '<button class="chip' + (smSubj === x ? ' on' : '') + '" data-a="smsubj" data-v="' + esc(x) + '">' + ico(x) + esc(x) + (cnt[x] ? ' (' + cnt[x] + ')' : '') + '</button>';
     }).join('') + '</div>';
     var h = '<div class="card"><div class="name">مذاكرات ' + esc(TITLE) + '</div><div class="sub" style="margin-top:4px">اختر المادة، ثم ارفع الملف أو تصفّح ملفاتها.</div>' + chips +
       '<input id="smt" placeholder="عنوان الملف (مثال: مذاكرة الجبر - الوحدة الأولى)" value="' + esc(smTitle) + '" style="margin-top:8px">' +

@@ -24,6 +24,7 @@
 <div id="appbox" style="display:none">
 <div class="card row"><div class="sub name" id="acc"></div><button class="btn x" id="lo">تسجيل الخروج</button></div>
 <div class="sub" id="tday" style="margin:2px 2px 10px"></div>
+<div id="sumbox"></div>
 <div id="tiles"></div>
 <div id="admbox"></div>
 </div>
@@ -76,8 +77,26 @@ function saveReg(list){
 return FF.setDoc(FF.doc(FSX,'classes','registry','meta','main'),{j:JSON.stringify(list)}).then(function(){REG=list;EDIT=null;renderTiles()},function(e){alert('تعذّر الحفظ: '+((e&&e.code)||e))});
 }
 function findG(list,id){return list.filter(function(g){return g.id===id})[0]}
+// ==sum==
+var SUM={};
+var SQ=['سجّل الحضور في أول الحصة، فهو يضبط يومك كله.','تواصلك مع ولي الأمر في يوم الغياب نفسه يصنع فرقاً.','راجع الأقساط المتأخرة مرة كل أسبوع.','احفظ نسخة احتياطية كل أسبوع حتى يبقى شغلك آمناً.','كلمة تشجيع للطالب المنتظم تبقى في ذاكرته.','انشر ملفات المذاكرة قبل الامتحان بأسبوع.'];
+function sumDraw(){
+var box=$('sumbox');if(!box)return;
+var p=0,l=0,a=0,got=0,groups=0,loaded=Object.keys(SUM).length;
+Object.keys(SUM).forEach(function(k){var x=SUM[k];if(!x||!x.n)return;groups++;if(x.rec>0){got++;p+=x.p;l+=x.l;a+=x.a}});
+var hr=new Date().getHours(),greet=hr<12?'صباح الخير ☀️':hr<18?'مساء الخير 🌤️':'مساء الخير 🌙';
+var q=SQ[Math.floor(Date.now()/86400000)%SQ.length];
+var rec=p+l+a,pct=rec?Math.round((p+l)*100/rec):0,wait=groups-got,line,st='';
+if(!loaded)line='جارٍ تحميل حضور اليوم...';
+else if(!rec)line='لم يُسجَّل حضور اليوم بعد. ابدأ بأي مجموعة.';
+else{line='حاضر '+p+' · متأخر '+l+' · غائب '+a;st=wait>0?'بقي '+wait+(wait===1?' مجموعة بلا تسجيل':' مجموعات بلا تسجيل'):(a===0?'🎉 حضور كامل اليوم، ما شاء الله!':'✅ تم تسجيل حضور كل المجموعات')}
+var C=2*Math.PI*30;
+var ring='<svg width="76" height="76" viewBox="0 0 76 76" style="flex:0 0 auto"><circle cx="38" cy="38" r="30" fill="none" stroke="rgba(128,128,128,.25)" stroke-width="7"/><circle cx="38" cy="38" r="30" fill="none" stroke="#1a6f6f" stroke-width="7" stroke-linecap="round" stroke-dasharray="'+(C*pct/100).toFixed(1)+' '+C.toFixed(1)+'" transform="rotate(-90 38 38)"/><text x="38" y="43" text-anchor="middle" font-size="16" font-weight="700" fill="currentColor">'+(rec?pct+'%':'—')+'</text></svg>';
+box.innerHTML='<div class="card" style="display:flex;gap:14px;align-items:center">'+ring+'<div style="flex:1"><div class="name">'+greet+'</div><div class="sub" style="margin-top:4px;line-height:1.7">'+line+(st?'<br>'+st:'')+'</div></div></div><div class="sub" style="margin:0 2px 10px;line-height:1.8">💡 '+q+'</div>';
+}
+// ==/sum==
 function renderTiles(){
-UNS.forEach(function(u){try{u()}catch(e){}});UNS=[];
+UNS.forEach(function(u){try{u()}catch(e){}});UNS=[];SUM={};
 var list=glist(),vis=sorted(list.filter(function(g){return !g.hide})),h='';
 vis.forEach(function(g){
 var href='class.html?c='+encodeURIComponent(g.id)+'&amp;t='+encodeURIComponent(gtitle(g))+'&amp;p='+encodeURIComponent(g.pre||'');
@@ -117,10 +136,11 @@ function draw(){
 if(n===null||r===null)return;
 var p=0,l=0,a=0;
 Object.keys(r).forEach(function(id){var v=r[id];if(v==='p')p++;else if(v==='l')l++;else if(v==='a')a++});
-var rec=p+l+a;
+var rec=p+l+a;SUM[cls]={n:n,p:p,l:l,a:a,rec:rec};sumDraw();
 if(!rec){box.innerHTML='<span class="dp wn">لم يُسجَّل حضور اليوم</span>'+(n?'<span class="dp">'+n+' طالب</span>':'');return}
 var h='<span class="dp ok">حاضر '+p+'</span><span class="dp no">غائب '+a+'</span><span class="dp lt">متأخر '+l+'</span>';
 if(n>rec)h+='<span class="dp wn">بلا تسجيل '+(n-rec)+'</span>';
+if(a===0&&n>0&&n<=rec)h+='<span class="dp ok">✨ حضور كامل</span>';
 box.innerHTML=h;
 }
 UNS.push(F.onSnapshot(F.collection(FSX,'classes',cls,'students'),function(sn){n=sn.size;draw()},function(e){console.log('dash',e)}));
