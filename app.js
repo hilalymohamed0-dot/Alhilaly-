@@ -104,6 +104,15 @@
 
   function lastBackup() { try { return localStorage.getItem('hilalimeta_lastbackup') || ''; } catch (e) { return ''; } }
 
+  function backupBanner() {
+    var last = lastBackup(), days = last ? Math.floor((new Date(today()) - new Date(last)) / 86400000) : 999;
+    if (last && days < 7) return '';
+    var msg = last ? 'مضى ' + days + ' يوم على آخر نسخة احتياطية (' + esc(last) + ').' : 'لم تحفظ أي نسخة احتياطية على هذا الجوال بعد.';
+    return '<div class="card noprint" style="border:1px solid #c0392b;background:#fdeeed"><div class="name" style="color:#c0392b">⚠️ حان وقت النسخة الاحتياطية</div>' +
+      '<div class="sub" style="margin-top:4px;line-height:1.8">' + msg + ' احفظ نسخة الآن وأرسلها لنفسك على واتساب أو Drive حتى لا يضيع شغلك.</div>' +
+      '<button class="btn" data-a="backup" style="margin-top:8px;width:100%">حفظ نسخة احتياطية الآن</button></div>';
+  }
+
   function backupCard() {
     var last = lastBackup(), msg, warn = false;
     if (!last) { msg = 'لم تحفظ نسخة احتياطية بعد'; warn = true; }
@@ -1107,7 +1116,7 @@
     function n(g) { return '<button class="' + (cur === g ? 'on' : '') + '" data-a="tab" data-v="' + (lastIn[g.id] || g.k[0][0]) + '">' + g.t + '</button>'; }
     var sub = cur && cur.k.length > 1 ? '<div class="subnav noprint">' + cur.k.map(function (x) { return '<button class="chip' + (tab === x[0] ? ' on' : '') + '" data-a="tab" data-v="' + x[0] + '">' + x[1] + '</button>'; }).join('') + '</div>' : '';
     app.innerHTML = '<header class="brand"><img src="icon-192.png" alt=""><div><h1>معهد الهلالي</h1><span>' + TITLE + cloudHTML() + '</span></div><a class="back" href="index.html">الرئيسية</a></header>' +
-      '<nav>' + GROUPS.map(n).join('') + '</nav>' + sub + ph + v;
+      '<nav>' + GROUPS.map(n).join('') + '</nav>' + sub + (tab === 'st' ? '' : backupBanner()) + ph + v;
   }
 
   function reportHTML(s, all) {
