@@ -69,6 +69,7 @@ button:active{transform:scale(.97)}
 .vwrap{position:relative;padding-top:56.25%;background:#000;border-radius:12px;overflow:hidden;margin-top:8px}
 .vwrap iframe{position:absolute;top:0;left:0;width:100%;height:100%;border:0}
 .wm{position:absolute;z-index:3;pointer-events:none;color:rgba(255,255,255,.55);font-size:13px;font-weight:bold;text-shadow:0 0 3px #000;white-space:nowrap;direction:ltr;animation:wmv 18s linear infinite}
+.wb{position:absolute;top:0;right:0;width:70px;height:64px;z-index:4;background:transparent}
 .wm2{animation-duration:23s;animation-delay:-9s;color:rgba(255,255,255,.4)}
 @keyframes wmv{0%{top:8%;left:5%}25%{top:70%;left:40%}50%{top:35%;left:60%}75%{top:75%;left:8%}100%{top:8%;left:5%}}
 </style>
@@ -418,8 +419,11 @@ button:active{transform:scale(.97)}
   var OUT = null, oMode = '', oCourses = null, oSubs = {}, oCid = '', oLessons = null, oMsg = '', oName = '', oPhone = '';
   var oPlay = '';
   function ytEmbed(u) {
-    var m = String(u || '').match(/^https:\/\/(?:www\.|m\.)?(?:youtube\.com\/(?:watch\?(?:.*&)?v=|shorts\/|embed\/|live\/)|youtu\.be\/)([A-Za-z0-9_-]{11})/);
-    return m ? 'https://www.youtube-nocookie.com/embed/' + m[1] + '?rel=0&modestbranding=1&playsinline=1&fs=0' : '';
+    u = String(u || '');
+    var m = u.match(/^https:\/\/(?:www\.|m\.)?(?:youtube\.com\/(?:watch\?(?:.*&)?v=|shorts\/|embed\/|live\/)|youtu\.be\/)([A-Za-z0-9_-]{11})/);
+    if (m) return 'https://www.youtube-nocookie.com/embed/' + m[1] + '?rel=0&modestbranding=1&playsinline=1&fs=0';
+    var d = u.match(/^https:\/\/drive\.google\.com\/(?:file\/d\/|open\?(?:.*&)?id=|uc\?(?:.*&)?id=)([A-Za-z0-9_-]{15,})/);
+    return d ? 'https://drive.google.com/file/d/' + d[1] + '/preview' : '';
   }
   function oCap() { var a = document.getElementById('on'), b = document.getElementById('op'), c = document.getElementById('otx'); if (a) oName = a.value; if (b) oPhone = b.value; if (c) oTx = c.value; }
   function outFormView() {
@@ -518,7 +522,7 @@ button:active{transform:scale(.97)}
     var pl = oPlay ? oLessons.filter(function (x) { return x.id === oPlay; })[0] : null, pe = pl ? ytEmbed(pl.u) : '', pv = '';
     if (pl && pe) {
       var wm = esc((OUT.name || '') + ' · ' + OUT.phone);
-      pv = '<div class="card"><div class="name">' + esc(pl.t) + '</div><div class="vwrap"><iframe src="' + esc(pe) + '" allow="encrypted-media; picture-in-picture" referrerpolicy="strict-origin-when-cross-origin"></iframe><div class="wm">' + wm + '</div><div class="wm wm2">' + wm + '</div></div>' +
+      pv = '<div class="card"><div class="name">' + esc(pl.t) + '</div><div class="vwrap"><iframe src="' + esc(pe) + '" allow="encrypted-media; picture-in-picture" referrerpolicy="strict-origin-when-cross-origin"></iframe><div class="wm">' + wm + '</div><div class="wm wm2">' + wm + '</div>' + (pe.indexOf('https://drive.google.com/') === 0 ? '<div class="wb"></div>' : '') + '</div>' +
         '<div class="sub" style="margin-top:6px;line-height:1.8">الفيديو للمشاهدة داخل التطبيق فقط، واسمك ورقمك ظاهران عليه.</div><button class="btn alt" id="oplayx">إغلاق الفيديو</button></div>';
     }
     return h + pv + oLessons.map(function (x, i) {
