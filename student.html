@@ -430,7 +430,8 @@ button:active{transform:scale(.97)}
     var reg = oMode === 'reg';
     return '<div class="card"><div class="name">' + (reg ? 'حساب جديد' : 'دخول الدورات') + '</div>' +
       '<div class="sub" style="margin-top:4px">' + (reg ? 'سجّل مرة واحدة، وبعدها ادخل برقمك وكلمة سرك.' : 'ادخل برقم جوالك وكلمة السر التي اخترتها.') + '</div>' +
-      (reg ? '<input id="on" placeholder="الاسم الكامل" value="' + esc(oName) + '" autocomplete="name" style="direction:rtl;text-align:right">' : '') +
+      (reg ? '<input id="on" placeholder="الاسم الكامل" value="' + esc(oName) + '" autocomplete="name" style="direction:rtl;text-align:right">' +
+        '<div class="sub" style="margin-top:10px">أنت طالب في:</div><div class="pills" style="margin-top:6px">' + ['التاسع', 'البكالوريا'].map(function (k) { return oChip('orlv', k, k, oLvReg === k); }).join('') + '</div>' : '') +
       '<input id="op" inputmode="tel" placeholder="رقم الجوال (أرقام فقط)" value="' + esc(oPhone) + '" autocomplete="username">' +
       '<input id="opw" type="password" placeholder="كلمة السر (6 خانات على الأقل)" autocomplete="' + (reg ? 'new-password' : 'current-password') + '">' +
       '<div class="err">' + esc(err) + '</div>' +
@@ -445,6 +446,7 @@ button:active{transform:scale(.97)}
     oCap();
     var ph = digitsOnly(oPhone).replace(/\D/g, ''), pwe = document.getElementById('opw'), pw = digitsOnly(pwe ? pwe.value : '').trim(), reg = oMode === 'reg';
     if (reg && !oName.trim()) { err = 'اكتب اسمك.'; render(); return; }
+    if (reg && !oLvReg) { err = 'اختر قسمك: التاسع أو البكالوريا.'; render(); return; }
     if (ph.length < 7 || ph.length > 15) { err = 'اكتب رقم جوال صحيح (أرقام فقط).'; render(); return; }
     if (pw.length < 6) { err = 'كلمة السر 6 خانات على الأقل.'; render(); return; }
     oPhone = ph; busy = true; err = ''; render();
@@ -462,9 +464,9 @@ button:active{transform:scale(.97)}
   function loadOut(ph) {
     OUT = { phone: ph, name: '' }; oMode = ''; err = ''; oCourses = null; oSubs = {}; oCid = ''; oLessons = null; oMsg = '';
     FSM.getDoc(FSM.doc(FS, 'outs', ph)).then(function (sn) {
-      if (sn.exists()) { OUT.name = sn.data().n || ''; return null; }
-      OUT.name = oName.trim();
-      return FSM.setDoc(FSM.doc(FS, 'outs', ph), { n: OUT.name, p: ph, w: Date.now() });
+      if (sn.exists()) { OUT.name = sn.data().n || ''; OUT.lv = sn.data().lv || ''; oLv = OUT.lv; oSj = ''; oTc = ''; return null; }
+      OUT.name = oName.trim(); OUT.lv = oLvReg; oLv = OUT.lv; oSj = ''; oTc = '';
+      return FSM.setDoc(FSM.doc(FS, 'outs', ph), { n: OUT.name, p: ph, lv: OUT.lv, w: Date.now() });
     }).catch(function (e) { console.log('outs', e); }).then(function () {
       return Promise.all([FSM.getDocs(FSM.collection(FS, 'courses')), FSM.getDoc(FSM.doc(FS, 'subs', ph))]);
     }).then(function (r) {
@@ -490,7 +492,7 @@ button:active{transform:scale(.97)}
       }).catch(function (e) { console.log(e); if (oCid === cid) { oLessons = []; oMsg = 'تعذّر تحميل الدروس. تأكد من الإنترنت.'; render(); } });
     });
   }
-  var oLv = '', oSj = '', oTc = '';
+  var oLv = '', oSj = '', oTc = '', oLvReg = '';
   var O_LV = ['التاسع', 'البكالوريا', 'أخرى'];
   function oChip(k, v, label, on) { return '<button class="pill' + (on ? ' on' : '') + '" data-' + k + '="' + esc(v) + '">' + esc(label) + '</button>'; }
   function oListView() {
@@ -572,6 +574,7 @@ button:active{transform:scale(.97)}
     else if (t.dataset.play) { oPlay = t.dataset.play; render(); window.scrollTo(0, 0); }
     else if (t.id === 'oclose') { oCid = ''; oPlay = ''; oLessons = null; render(); }
     else if (t.dataset.oc) { oOpen(t.dataset.oc); }
+    else if (t.hasAttribute('data-orlv')) { oCap(); oLvReg = t.dataset.orlv; err = ''; render(); }
     else if (t.hasAttribute('data-olv')) { oLv = t.dataset.olv; oSj = ''; oTc = ''; render(); }
     else if (t.hasAttribute('data-osj')) { oSj = t.dataset.osj; oTc = ''; render(); }
     else if (t.hasAttribute('data-otc')) { oTc = t.dataset.otc; render(); }

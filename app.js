@@ -1423,7 +1423,7 @@
           [[30, 'شهر'], [90, '3 أشهر'], [365, 'سنة']].map(function (d) { return '<button class="chip' + (sbDur === d[0] ? ' on' : '') + '" data-a="sbdur" data-v="' + d[0] + '">' + d[1] + '</button>'; }).join('') + '</div>' +
           '<button class="btn" data-a="sbgrant" data-id="' + esc(s.id) + '" style="margin-top:8px;width:100%">تأكيد التفعيل</button></div>';
       }
-      return '<div class="card"><div class="row" style="gap:8px"><div style="flex:1"><div class="name">' + esc(s.n || 'بدون اسم') + '</div><div class="sub" dir="ltr" style="text-align:right">' + esc(s.p || s.id) + '</div></div>' +
+      return '<div class="card"><div class="row" style="gap:8px"><div style="flex:1"><div class="name">' + esc(s.n || 'بدون اسم') + (s.lv ? ' <span class="sub">(' + esc(s.lv) + ')</span>' : '') + '</div><div class="sub" dir="ltr" style="text-align:right">' + esc(s.p || s.id) + '</div></div>' +
         '<button class="btn x" data-a="sbopen" data-id="' + esc(s.id) + '">' + (sbOpen === s.id ? 'إغلاق' : 'تفعيل دورة') + '</button></div>' + act + panel + '</div>';
     }).join('');
   }
