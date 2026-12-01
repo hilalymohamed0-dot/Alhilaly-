@@ -1314,11 +1314,12 @@
   }
 
   // ===== منصة الدورات (للطلاب من خارج المعهد) =====
-  var crList = null, crLessons = null, crSel = '', crMsg = '', crT = '', crD = '', crP = '', lsT = '', lsU = '';
+  var crList = null, crLessons = null, crSel = '', crMsg = '', crT = '', crD = '', crP = '', lsT = '', lsU = '', crS = '', crM = '';
   var sbList = null, sbSubs = {}, sbOpen = '', sbCourse = '', sbDur = 30, sbMsg = '';
   function crCapture() {
     var a = document.getElementById('crt'), b = document.getElementById('crd'), c = document.getElementById('crp'), d = document.getElementById('lst'), e = document.getElementById('lsu');
     if (a) crT = a.value; if (b) crD = b.value; if (c) crP = c.value; if (d) lsT = d.value; if (e) lsU = e.value;
+    var f1 = document.getElementById('crs'), f2 = document.getElementById('crm'); if (f1) crS = f1.value; if (f2) crM = f2.value;
   }
   function crRender() { crCapture(); render(); }
   function crErr(e, what) {
@@ -1355,9 +1356,18 @@
       '<button class="btn x" data-a="crdel" data-id="' + esc(c.id) + '" style="flex:1">حذف الدورة</button></div></div>';
     return h;
   }
+  function crDl() {
+    var s = {}, m = {};
+    (crList || []).forEach(function (c) { if (c.s) s[c.s] = 1; if (c.m) m[c.m] = 1; });
+    function opts(o) { return Object.keys(o).map(function (k) { return '<option value="' + esc(k) + '">'; }).join(''); }
+    return '<datalist id="crsl">' + opts(s) + '</datalist><datalist id="crml">' + opts(m) + '</datalist>';
+  }
   function crView() {
+    var dl = crDl();
     var h = '<div class="card"><div class="name">إضافة دورة جديدة</div>' +
       '<input id="crt" placeholder="اسم الدورة (مثال: رياضيات - النهايات)" value="' + esc(crT) + '" style="margin-top:8px">' +
+      '<input id="crs" list="crsl" placeholder="المادة (مثال: رياضيات)" value="' + esc(crS) + '" style="margin-top:8px">' +
+      '<input id="crm" list="crml" placeholder="اسم الأستاذ (مثال: محمد هلالي)" value="' + esc(crM) + '" style="margin-top:8px">' + dl +
       '<input id="crd" placeholder="وصف قصير (اختياري)" value="' + esc(crD) + '" style="margin-top:8px">' +
       '<input id="crp" inputmode="numeric" placeholder="السعر بالليرة السورية الجديدة (0 = مجانية)" value="' + esc(crP) + '" style="margin-top:8px">' +
       '<button class="btn" data-a="cradd" style="margin-top:8px;width:100%">إضافة الدورة</button>' +
@@ -1367,7 +1377,7 @@
     return h + crList.map(function (c) {
       var on = crSel === c.id;
       return '<div class="card"><div class="row" style="gap:8px"><div style="flex:1"><div class="name">' + esc(c.t) + (c.off ? ' <span class="sub">(مخفية)</span>' : '') + '</div>' +
-        '<div class="sub" style="line-height:1.7">' + esc(c.d || '') + '<br>' + (c.p ? moneyH(c.p) : 'مجانية') + '</div></div>' +
+        '<div class="sub" style="line-height:1.7">' + esc((c.s || 'بدون مادة') + (c.m ? ' · ' + c.m : '')) + '<br>' + esc(c.d || '') + '<br>' + (c.p ? moneyH(c.p) : 'مجانية') + '</div></div>' +
         '<button class="btn x" data-a="crsel" data-id="' + esc(c.id) + '">' + (on ? 'إغلاق' : 'الدروس') + '</button></div>' + (on ? crLessonsPanel(c) : '') + '</div>';
     }).join('');
   }
@@ -1859,11 +1869,12 @@
       flMark(id);
     }
     else if (a === 'cradd') {
-      var crt1 = crT.trim(), crp1 = crP.trim() === '' ? 0 : num(crP);
+      var crt1 = crT.trim(), crs1 = crS.trim(), crm1 = crM.trim(), crp1 = crP.trim() === '' ? 0 : num(crP);
       if (!crt1) { alert('اكتب اسم الدورة.'); return; }
+      if (!crs1 || !crm1) { alert('اكتب المادة واسم الأستاذ.'); return; }
       if (crp1 === null || crp1 < 0) { alert('اكتب السعر بالأرقام (0 = مجانية).'); return; }
       if (!fs || !FX) { alert('تأكد من الاتصال بالإنترنت.'); return; }
-      FX.setDoc(FX.doc(fs, 'courses', 'k' + Date.now().toString(36)), { t: crt1, d: crD.trim(), p: crp1, off: false, w: Date.now() }).then(function () {
+      FX.setDoc(FX.doc(fs, 'courses', 'k' + Date.now().toString(36)), { t: crt1, s: crs1, m: crm1, d: crD.trim(), p: crp1, off: false, w: Date.now() }).then(function () {
         crT = ''; crD = ''; crP = ''; crMsg = '✓ تمت إضافة الدورة.'; crLoad();
       }).catch(function (e) { crMsg = crErr(e, 'cradd'); crRender(); });
       return;
@@ -2197,7 +2208,7 @@
     if (e.target.id === 'smt') { smTitle = e.target.value; return; }
     if (e.target.id === 'smu') { smUrl = e.target.value; return; }
     if (e.target.id === 'pyn') { rqCapture(); return; }
-    if (e.target.id === 'crt' || e.target.id === 'crd' || e.target.id === 'crp' || e.target.id === 'lst' || e.target.id === 'lsu') { crCapture(); return; }
+    if (e.target.id === 'crs' || e.target.id === 'crm' || e.target.id === 'crt' || e.target.id === 'crd' || e.target.id === 'crp' || e.target.id === 'lst' || e.target.id === 'lsu') { crCapture(); return; }
     if (e.target.id === 'hwt') { hwTitle = e.target.value; return; }
     if (e.target.id === 'hwd') { hwDate = e.target.value; return; }
     if (e.target.id !== 'sq') return;
