@@ -1,6 +1,7 @@
 (function () {
   var body = document.body, CLS = body.dataset.cls, TITLE = body.dataset.title, PRE = String(body.dataset.pre || '').replace(/[^a-z]/gi, '').toLowerCase();
   var KEY = 'hilali_' + CLS, db = null;
+  var COURSES = CLS === 'courses';
   try { db = JSON.parse(localStorage.getItem(KEY)); } catch (e) {}
   if (!db || !db.students) db = { students: [], att: {} };
   var IS9 = TITLE.indexOf('التاسع') >= 0;
@@ -66,7 +67,7 @@
     }).catch(function () {});
   } catch (e) {}
 
-  var tab = 'st', date = today(), month = today().slice(0, 7), sel = '', app = document.getElementById('app');
+  var tab = COURSES ? 'cr' : 'st', date = today(), month = today().slice(0, 7), sel = '', app = document.getElementById('app');
   var subj = '', exTitle = '', exMax = '100', exMaxFor = '', exDate = today(), draft = {}, mkmode = 'in', stuAll = false, stuOpen = false, bulkOpen = false, noteKind = 'gen', noteDraft = '', impOpen = false, impDraft = '', feeFilter = 'all', feeOpen = '', annKind = 'exam', annTitle = '', annD1 = '', annD2 = '', annText = '', certKind = 'top', certText = '';
   var wkEnd = today(), wkExtra = '', frExtra = '', mpBusy = false;
   var hwKind = 'hw', hwSubj = '', hwTitle = '', hwDate = '';
@@ -1314,7 +1315,7 @@
   }
 
   // ===== منصة الدورات (للطلاب من خارج المعهد) =====
-  var crList = null, crLessons = null, crSel = '', crMsg = '', crT = '', crD = '', crP = '', lsT = '', lsU = '', crS = '', crM = '';
+  var crList = null, crLessons = null, crSel = '', crMsg = '', crT = '', crD = '', crP = '', lsT = '', lsU = '', crS = '', crM = '', crL = '';
   var sbList = null, sbSubs = {}, sbOpen = '', sbCourse = '', sbDur = 30, sbMsg = '';
   function crCapture() {
     var a = document.getElementById('crt'), b = document.getElementById('crd'), c = document.getElementById('crp'), d = document.getElementById('lst'), e = document.getElementById('lsu');
@@ -1363,9 +1364,11 @@
     return '<datalist id="crsl">' + opts(s) + '</datalist><datalist id="crml">' + opts(m) + '</datalist>';
   }
   function crView() {
+    if (!isAdmin) return '<div class="empty">صفحة الدورات متاحة للإدارة فقط.</div>';
     var dl = crDl();
     var h = '<div class="card"><div class="name">إضافة دورة جديدة</div>' +
       '<input id="crt" placeholder="اسم الدورة (مثال: رياضيات - النهايات)" value="' + esc(crT) + '" style="margin-top:8px">' +
+      '<div class="sub" style="margin-top:8px">القسم</div><div class="chips">' + ['التاسع', 'البكالوريا'].map(function (l) { return '<button class="chip' + (crL === l ? ' on' : '') + '" data-a="crlv" data-v="' + l + '">' + l + '</button>'; }).join('') + '</div>' +
       '<input id="crs" list="crsl" placeholder="المادة (مثال: رياضيات)" value="' + esc(crS) + '" style="margin-top:8px">' +
       '<input id="crm" list="crml" placeholder="اسم الأستاذ (مثال: محمد هلالي)" value="' + esc(crM) + '" style="margin-top:8px">' + dl +
       '<input id="crd" placeholder="وصف قصير (اختياري)" value="' + esc(crD) + '" style="margin-top:8px">' +
@@ -1374,11 +1377,16 @@
       (crMsg ? '<div class="sub" style="margin-top:6px;color:#1a6f6f">' + esc(crMsg) + '</div>' : '') + '</div>';
     if (crList === null) return h + '<div class="empty">جارٍ التحميل...</div>';
     if (!crList.length) return h + '<div class="empty">لا توجد دورات بعد</div>';
-    return h + crList.map(function (c) {
+    function crCard(c) {
       var on = crSel === c.id;
       return '<div class="card"><div class="row" style="gap:8px"><div style="flex:1"><div class="name">' + esc(c.t) + (c.off ? ' <span class="sub">(مخفية)</span>' : '') + '</div>' +
         '<div class="sub" style="line-height:1.7">' + esc((c.s || 'بدون مادة') + (c.m ? ' · ' + c.m : '')) + '<br>' + esc(c.d || '') + '<br>' + (c.p ? moneyH(c.p) : 'مجانية') + '</div></div>' +
         '<button class="btn x" data-a="crsel" data-id="' + esc(c.id) + '">' + (on ? 'إغلاق' : 'الدروس') + '</button></div>' + (on ? crLessonsPanel(c) : '') + '</div>';
+    }
+    return h + ['التاسع', 'البكالوريا', 'أخرى'].map(function (lv) {
+      var L = crList.filter(function (c) { return (c.lv || 'أخرى') === lv; });
+      if (!L.length) return '';
+      return '<div class="name" style="margin:16px 4px 4px">' + (lv === 'أخرى' ? '📂 دورات بدون قسم' : '📘 قسم ' + lv) + ' (' + L.length + ')</div>' + L.map(crCard).join('');
     }).join('');
   }
   function sbLoad() {
@@ -1395,6 +1403,7 @@
   }
   function sbDate(ms) { return new Date(ms).toISOString().slice(0, 10); }
   function sbView() {
+    if (!isAdmin) return '<div class="empty">صفحة الدورات متاحة للإدارة فقط.</div>';
     if (sbList === null) return '<div class="empty">جارٍ التحميل...</div>';
     var cs = crList || [];
     var h = '<div class="card"><div class="name">الطلاب المسجّلون (' + sbList.length + ')</div><div class="sub" style="margin-top:6px;line-height:1.8">اضغط «تفعيل دورة» بعد ما تتأكد من وصول الدفعة إلى حسابك بشام كاش.</div>' +
@@ -1451,6 +1460,7 @@
     });
   }
   function rqView() {
+    if (!isAdmin) return '<div class="empty">صفحة الدورات متاحة للإدارة فقط.</div>';
     var cur = pyImg || (pyCfg && pyCfg.img) || '';
     var h = '<div class="card"><div class="name">إعدادات الدفع (شام كاش)</div>' +
       (cur ? '<img src="' + cur + '" style="display:block;max-width:220px;width:100%;margin:10px auto;border-radius:10px">' : '<div class="sub" style="margin-top:6px">لم تُضف صورة الباركود بعد.</div>') +
@@ -1476,6 +1486,10 @@
     }).join('');
   }
 
+  function grpOk(g) {
+    if (COURSES) return isAdmin && (g.id === 'o' || g.id === 'l');
+    return g.id !== 'o' && (g.id !== 'l' || isAdmin);
+  }
   var GROUPS = [
     { id: 's', t: 'الطلاب', k: [['st', 'قائمة الطلاب'], ['pt', 'البوابة']] },
     { id: 'a', t: 'الحضور', k: [['at', 'تسجيل الحضور'], ['fl', 'المتابعة'], ['rp', 'تقرير الصف'], ['sr', 'تقرير طالب'], ['wk', 'أسبوعي'], ['mp', 'شهري']] },
@@ -1501,7 +1515,7 @@
     function n(g) { return '<button class="' + (cur === g ? 'on' : '') + '" data-a="tab" data-v="' + (lastIn[g.id] || g.k[0][0]) + '">' + g.t + (g.id === 'a' && flN ? ' <span style="background:#c0392b;color:#fff;border-radius:999px;padding:0 6px;font-size:11px">' + flN + '</span>' : '') + '</button>'; }
     var sub = cur && cur.k.length > 1 ? '<div class="subnav noprint">' + cur.k.map(function (x) { return '<button class="chip' + (tab === x[0] ? ' on' : '') + '" data-a="tab" data-v="' + x[0] + '">' + x[1] + (x[0] === 'fl' && flN ? ' (' + flN + ')' : '') + '</button>'; }).join('') + '</div>' : '';
     app.innerHTML = '<header class="brand"><img src="icon-192.png" alt=""><div><h1>معهد الهلالي</h1><span>' + TITLE + cloudHTML() + '</span></div><a class="back" href="index.html">الرئيسية</a></header>' +
-      '<nav>' + GROUPS.filter(function (g) { return (g.id !== 'l' && g.id !== 'o') || isAdmin; }).map(n).join('') + '</nav>' + sub + (tab === 'st' ? '' : backupBanner()) + ph + v;
+      '<nav>' + GROUPS.filter(grpOk).map(n).join('') + '</nav>' + sub + (tab === 'st' ? '' : backupBanner()) + ph + v;
   }
 
   function reportHTML(s, all) {
@@ -1871,10 +1885,11 @@
     else if (a === 'cradd') {
       var crt1 = crT.trim(), crs1 = crS.trim(), crm1 = crM.trim(), crp1 = crP.trim() === '' ? 0 : num(crP);
       if (!crt1) { alert('اكتب اسم الدورة.'); return; }
+      if (!crL) { alert('اختر القسم: التاسع أو البكالوريا.'); return; }
       if (!crs1 || !crm1) { alert('اكتب المادة واسم الأستاذ.'); return; }
       if (crp1 === null || crp1 < 0) { alert('اكتب السعر بالأرقام (0 = مجانية).'); return; }
       if (!fs || !FX) { alert('تأكد من الاتصال بالإنترنت.'); return; }
-      FX.setDoc(FX.doc(fs, 'courses', 'k' + Date.now().toString(36)), { t: crt1, s: crs1, m: crm1, d: crD.trim(), p: crp1, off: false, w: Date.now() }).then(function () {
+      FX.setDoc(FX.doc(fs, 'courses', 'k' + Date.now().toString(36)), { t: crt1, lv: crL, s: crs1, m: crm1, d: crD.trim(), p: crp1, off: false, w: Date.now() }).then(function () {
         crT = ''; crD = ''; crP = ''; crMsg = '✓ تمت إضافة الدورة.'; crLoad();
       }).catch(function (e) { crMsg = crErr(e, 'cradd'); crRender(); });
       return;
@@ -1966,6 +1981,7 @@
       FX.deleteDoc(FX.doc(fs, 'reqs', id)).then(function () { rqLoad(); }).catch(function (e) { rqMsg = crErr(e, 'rqdel'); render(); });
       return;
     }
+    else if (a === 'crlv') { crL = t.dataset.v; }
     else if (a === 'scday') { scDay = parseInt(t.dataset.v, 10); }
     else if (a === 'scsubj') { scSubj = t.dataset.v; }
     else if (a === 'scadd') {
@@ -2465,6 +2481,7 @@
               if (u) {
                 curEmail = u.email || ''; isAdmin = curEmail.toLowerCase() === ADMIN; authState = 'in';
                 try { if (!fs) initSync(a, m[1]); } catch (e) { console.log('sync init', e); }
+                if (COURSES) crLoad();
               } else { authState = 'out'; location.replace('index.html'); }
               render();
             });

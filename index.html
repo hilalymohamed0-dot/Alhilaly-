@@ -104,6 +104,7 @@ h+='<a class="big" href="'+href+'" data-tile data-cls="'+esc(g.id)+'">'+esc(gtit
 if(ADM)h+='<div style="display:flex;gap:8px;margin:-4px 0 12px"><button class="btn x" data-e="'+esc(g.id)+'" style="flex:1">تعديل</button><button class="btn x" data-h="'+esc(g.id)+'" style="flex:1">إخفاء</button></div>';
 });
 if(!vis.length)h='<div class="empty">لا توجد مجموعات ظاهرة.</div>';
+if(ADM)h+='<a class="big" href="courses.html">الدورات<small>الدورات والمشتركون وطلبات الاشتراك (التاسع والبكالوريا)</small></a>';
 $('tiles').innerHTML=h;
 renderAdm();
 startTiles();
