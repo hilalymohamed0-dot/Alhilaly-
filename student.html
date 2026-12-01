@@ -440,8 +440,8 @@ button:active{transform:scale(.97)}
       busy = false;
       var c = (e && e.code) || '';
       err = c === 'auth/network-request-failed' ? 'لا يوجد اتصال بالإنترنت.' : c === 'auth/too-many-requests' ? 'محاولات كثيرة، انتظر قليلاً ثم أعد المحاولة.' :
-        c === 'auth/email-already-in-use' ? 'هذا الرقم مسجّل من قبل. اضغط رجوع ثم دخول.' : c === 'auth/weak-password' ? 'كلمة السر ضعيفة، اختر أطول.' :
-        c === 'auth/operation-not-allowed' ? 'التسجيل غير مفعّل حالياً. تواصل مع الإدارة.' : reg ? 'تعذّر إنشاء الحساب. أعد المحاولة.' : 'الرقم أو كلمة السر غير صحيحة.';
+        c === 'auth/email-already-in-use' ? 'هذا الرقم مسجّل من قبل. اضغط رجوع ثم دخول.' : c === 'auth/weak-password' ? 'كلمة السر ضعيفة، اختر أطول.' : c === 'auth/password-does-not-meet-requirements' ? 'كلمة السر لا تحقق الشروط، جرّب كلمة أطول فيها أحرف وأرقام.' :
+        c === 'auth/operation-not-allowed' ? 'التسجيل غير مفعّل حالياً. تواصل مع الإدارة.' : reg ? 'تعذّر إنشاء الحساب (' + (c || 'غير معروف') + '). أعد المحاولة أو أرسل هذا الرمز للإدارة.' : 'الرقم أو كلمة السر غير صحيحة.';
       render();
     });
   }
