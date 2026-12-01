@@ -1481,7 +1481,7 @@
         '<span class="sub" style="font-weight:bold;white-space:nowrap">' + (r.st === 'ok' ? '✅ مفعّل' : r.st === 'no' ? '❌ مرفوض' : '⏳ جديد') + '</span></div>' +
         '<div class="sub" style="margin-top:6px;line-height:1.9">' + esc(r.ct || '') + ' · ' + moneyH(r.p || 0) + '<br>رقم العملية: <b dir="ltr">' + esc(r.tx || '') + '</b><br><span dir="ltr">' + ds + '</span>' + (r.why ? '<br>السبب: ' + esc(r.why) : '') + '</div>' +
         (r.img ? '<button class="btn x" data-a="rqbig" data-id="' + esc(r.id) + '" style="margin-top:6px">' + (big ? 'إخفاء الإيصال' : 'عرض الإيصال') + '</button>' + (big ? '<img src="' + r.img + '" style="display:block;width:100%;margin-top:8px;border-radius:10px">' : '') : '') +
-        (r.st === 'new' ? '<div class="row" style="margin-top:8px;gap:8px"><button class="btn" data-a="rqok" data-id="' + esc(r.id) + '" style="flex:1">قبول وتفعيل</button><button class="btn x" data-a="rqno" data-id="' + esc(r.id) + '" style="flex:1">رفض</button></div>'
+        (r.st === 'new' ? '<div class="row" style="margin-top:8px;gap:8px"><button class="btn" data-a="rqok" data-id="' + esc(r.id) + '" style="flex:1">قبول وتفعيل</button><button class="btn x" data-a="rqno" data-id="' + esc(r.id) + '" style="flex:1">رفض</button></div><button class="btn x" data-a="rqshort" data-id="' + esc(r.id) + '" style="margin-top:8px;width:100%">رفض مباشر: المبلغ ناقص</button>'
           : '<button class="btn x" data-a="rqdel" data-id="' + esc(r.id) + '" style="margin-top:8px">حذف الطلب</button>') + '</div>';
     }).join('');
   }
@@ -1977,6 +1977,15 @@
       FX.updateDoc(FX.doc(fs, 'reqs', id), { st: 'no', why: rqwhy, t: Date.now() }).then(function () {
         logAdd('رفض طلب اشتراك ' + rq2.n + ' بدورة ' + rq2.ct + (rqwhy ? ' - السبب: ' + rqwhy.slice(0, 60) : '')); save(); rqMsg = '✓ تم رفض الطلب.'; rqLoad();
       }).catch(function (e) { rqMsg = crErr(e, 'rqno'); render(); });
+      return;
+    }
+    else if (a === 'rqshort') {
+      var rq3 = (rqList || []).filter(function (x) { return x.id === id; })[0];
+      if (!rq3 || !confirm('رفض طلب ' + rq3.n + ' لأن المبلغ ناقص؟ سيصله السبب تلقائياً.')) return;
+      var shWhy = 'المبلغ المدفوع ناقص. أكمل الفرق عبر شام كاش، ثم أرسل طلباً جديداً برقم العملية الجديدة.';
+      FX.updateDoc(FX.doc(fs, 'reqs', id), { st: 'no', why: shWhy, t: Date.now() }).then(function () {
+        logAdd('رفض طلب اشتراك ' + rq3.n + ' بدورة ' + rq3.ct + ' - السبب: المبلغ ناقص'); save(); rqMsg = '✓ تم الرفض وإرسال السبب للطالب.'; rqLoad();
+      }).catch(function (e) { rqMsg = crErr(e, 'rqshort'); render(); });
       return;
     }
     else if (a === 'rqdel') {
