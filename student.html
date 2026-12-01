@@ -347,9 +347,71 @@ button:active{transform:scale(.97)}
     }, function (e) { console.log(e); err = 'تعذّر تحميل البيانات.'; data = null; render(); });
   }
 
+  // ==pay== الدفع بشام كاش وطلبات الاشتراك
+  var oPay = null, oReqs = [], oTx = '', oRcpt = '', oSend = false;
+  function oImg(file) {
+    return new Promise(function (res, rej) {
+      var url = URL.createObjectURL(file), im = new Image();
+      im.onload = function () {
+        function enc(max, q) {
+          var r = Math.min(1, max / Math.max(im.width, im.height)), c = document.createElement('canvas');
+          c.width = Math.round(im.width * r); c.height = Math.round(im.height * r);
+          var cx = c.getContext('2d'); cx.fillStyle = '#fff'; cx.fillRect(0, 0, c.width, c.height); cx.drawImage(im, 0, 0, c.width, c.height);
+          return c.toDataURL('image/jpeg', q);
+        }
+        var d = enc(1100, 0.6); if (d.length > 700000) d = enc(800, 0.5);
+        URL.revokeObjectURL(url);
+        if (d.length > 900000) rej(new Error('big')); else res(d);
+      };
+      im.onerror = function () { URL.revokeObjectURL(url); rej(new Error('img')); };
+      im.src = url;
+    });
+  }
+  function oRefresh() {
+    if (!OUT) return Promise.resolve();
+    var ph = OUT.phone;
+    function safe(p) { return p.catch(function (e) { console.log('refresh', e); return null; }); }
+    return Promise.all([safe(FSM.getDoc(FSM.doc(FS, 'subs', ph))), safe(FSM.getDocs(FSM.query(FSM.collection(FS, 'reqs'), FSM.where('ph', '==', ph)))), safe(FSM.getDoc(FSM.doc(FS, 'cfg', 'pay')))]).then(function (r) {
+      if (r[0]) oSubs = r[0].exists() ? (r[0].data().c || {}) : {};
+      if (r[1]) { oReqs = []; r[1].forEach(function (d) { var o = d.data(); o.id = d.id; oReqs.push(o); }); }
+      oPay = (r[2] && r[2].exists()) ? r[2].data() : oPay;
+    });
+  }
+  function oPayCard(c) {
+    var mine = oReqs.filter(function (x) { return x.cid === c.id; }).sort(function (a, b) { return (b.w || 0) - (a.w || 0); })[0];
+    var h = '<div class="card"><div class="name">الاشتراك في الدورة</div><div class="sub" style="margin-top:6px;line-height:1.9">سعر الدورة: <b>' + money(c.p) + '</b></div>';
+    if (mine && mine.st === 'new') return h + '<div class="sub" style="margin-top:8px;line-height:1.9">⏳ طلبك قيد المراجعة. بعد التأكد من الدفع تُفتح لك الدورة، ارجع وافتحها بعد قليل.</div></div>';
+    if (mine && mine.st === 'no') h += '<div class="err" style="margin-top:8px">تم رفض طلبك السابق. تأكد من رقم العملية وصورة الإيصال وأرسل من جديد، أو تواصل مع الإدارة.</div>';
+    h += (oPay && oPay.img ? '<div class="sub" style="margin-top:8px">1) ادفع المبلغ عبر شام كاش بمسح الباركود:</div><img src="' + esc(oPay.img) + '" style="display:block;max-width:240px;width:100%;margin:8px auto;border-radius:10px">' :
+      '<div class="sub" style="margin-top:8px;line-height:1.8">الدفع عبر شام كاش: تواصل مع إدارة المعهد للحصول على الباركود.</div>') +
+      (oPay && oPay.note ? '<div class="sub" style="line-height:1.8">' + esc(oPay.note) + '</div>' : '') +
+      '<div class="sub" style="margin-top:8px">2) اكتب رقم العملية وأرفق صورة الإيصال:</div>' +
+      '<input id="otx" dir="ltr" placeholder="رقم العملية" value="' + esc(oTx) + '" style="margin-top:6px;text-align:left">' +
+      '<label class="btn alt" style="display:block;text-align:center;margin-top:8px">' + (oRcpt ? '✓ تم اختيار الإيصال (اضغط للتغيير)' : 'اختيار صورة الإيصال') + '<input type="file" id="orc" accept="image/*" style="display:none"></label>' +
+      '<button class="btn" id="osend"' + (oSend ? ' disabled' : '') + '>' + (oSend ? 'جارٍ الإرسال...' : 'إرسال طلب الاشتراك') + '</button></div>';
+    return h;
+  }
+  function oSendReq() {
+    oCap();
+    var c = (oCourses || []).filter(function (x) { return x.id === oCid; })[0];
+    if (!c || oSend || !OUT) return;
+    var tx = digitsOnly(oTx).trim(), key = tx.toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 40);
+    if (key.length < 4) { oMsg = 'اكتب رقم العملية كما يظهر في شام كاش.'; render(); return; }
+    if (!oRcpt) { oMsg = 'أرفق صورة الإيصال.'; render(); return; }
+    oSend = true; oMsg = ''; render();
+    FSM.setDoc(FSM.doc(FS, 'reqs', 'r' + key), { ph: OUT.phone, n: OUT.name || '', cid: c.id, ct: c.t, p: c.p || 0, tx: tx.slice(0, 60), img: oRcpt, st: 'new', w: Date.now() }).then(function () {
+      oSend = false; oTx = ''; oRcpt = ''; return oRefresh();
+    }).then(function () { oMsg = '✓ تم إرسال طلبك. سيتم تفعيل الدورة بعد التأكد من الدفع.'; render(); }).catch(function (e) {
+      oSend = false; console.log(e);
+      oMsg = (e && e.code === 'permission-denied') ? 'رقم العملية هذا مستخدم سابقاً أو لا توجد صلاحية. تأكد من الرقم أو تواصل مع الإدارة.' : 'تعذّر الإرسال. تأكد من الإنترنت وأعد المحاولة.';
+      render();
+    });
+  }
+  // ==/pay==
+
   // ==out== طلاب الدورات من خارج المعهد
   var OUT = null, oMode = '', oCourses = null, oSubs = {}, oCid = '', oLessons = null, oMsg = '', oName = '', oPhone = '';
-  function oCap() { var a = document.getElementById('on'), b = document.getElementById('op'); if (a) oName = a.value; if (b) oPhone = b.value; }
+  function oCap() { var a = document.getElementById('on'), b = document.getElementById('op'), c = document.getElementById('otx'); if (a) oName = a.value; if (b) oPhone = b.value; if (c) oTx = c.value; }
   function outFormView() {
     var reg = oMode === 'reg';
     return '<div class="card"><div class="name">' + (reg ? 'حساب جديد' : 'دخول الدورات') + '</div>' +
@@ -402,13 +464,17 @@ button:active{transform:scale(.97)}
   function oOpen(cid) {
     var c = (oCourses || []).filter(function (x) { return x.id === cid; })[0];
     if (!c) return;
-    oCid = cid; oLessons = null; oMsg = ''; render();
-    if (!oAccess(c)) return;
-    FSM.getDocs(FSM.collection(FS, 'courses', cid, 'lessons')).then(function (snap) {
-      var a = []; snap.forEach(function (d) { var o = d.data(); o.id = d.id; a.push(o); });
-      a.sort(function (x, y) { return (x.o || 0) - (y.o || 0); });
-      if (oCid === cid) { oLessons = a; render(); }
-    }).catch(function (e) { console.log(e); if (oCid === cid) { oLessons = []; oMsg = 'تعذّر تحميل الدروس. تأكد من الإنترنت.'; render(); } });
+    oCid = cid; oLessons = null; oMsg = ''; oTx = ''; oRcpt = ''; render();
+    oRefresh().then(function () {
+      if (oCid !== cid) return;
+      render();
+      if (!oAccess(c)) return;
+      FSM.getDocs(FSM.collection(FS, 'courses', cid, 'lessons')).then(function (snap) {
+        var a = []; snap.forEach(function (d) { var o = d.data(); o.id = d.id; a.push(o); });
+        a.sort(function (x, y) { return (x.o || 0) - (y.o || 0); });
+        if (oCid === cid) { oLessons = a; render(); }
+      }).catch(function (e) { console.log(e); if (oCid === cid) { oLessons = []; oMsg = 'تعذّر تحميل الدروس. تأكد من الإنترنت.'; render(); } });
+    });
   }
   function oListView() {
     if (oCourses === null) return '<div class="empty">جارٍ تحميل الدورات...</div>';
@@ -425,7 +491,7 @@ button:active{transform:scale(.97)}
     var c = (oCourses || []).filter(function (x) { return x.id === oCid; })[0];
     if (!c) { oCid = ''; return oListView(); }
     var h = '<button class="btn alt" id="oclose" style="margin:0 0 10px">→ رجوع للدورات</button><div class="card"><div class="name">' + esc(c.t) + '</div><div class="sub" style="line-height:1.8;margin-top:4px">' + esc(c.d || '') + '</div></div>';
-    if (!oAccess(c)) return h + '<div class="card"><div class="name">الاشتراك في الدورة</div><div class="sub" style="margin-top:6px;line-height:1.9">سعر الدورة: <b>' + money(c.p) + '</b><br>الاشتراك عبر شام كاش سيتوفر قريباً داخل التطبيق. للاشتراك الآن تواصل مع إدارة المعهد، وبعد التأكد من الدفع تُفتح لك الدورة.</div></div>';
+    if (!oAccess(c)) return h + oPayCard(c);
     if (oLessons === null) return h + '<div class="empty">جارٍ تحميل الدروس...</div>';
     if (!oLessons.length) return h + '<div class="empty">لا توجد دروس في هذه الدورة بعد</div>';
     return h + oLessons.map(function (x, i) {
@@ -461,6 +527,7 @@ button:active{transform:scale(.97)}
     else if (t.id === 'oin' || t.id === 'oreg') { oMode = t.id === 'oreg' ? 'reg' : 'in'; err = ''; render(); }
     else if (t.id === 'oback') { oCap(); oMode = ''; err = ''; render(); }
     else if (t.id === 'ogo') doOut();
+    else if (t.id === 'osend') oSendReq();
     else if (t.id === 'oclose') { oCid = ''; oLessons = null; render(); }
     else if (t.dataset.oc) { oOpen(t.dataset.oc); }
     else if (t.id === 'out') { stopWatch(); data = null; tab = 'at'; fresh = {}; stList = null; stSubj = ''; stMsg = ''; stDl = ''; MA.signOut(AUTH); }
@@ -469,7 +536,13 @@ button:active{transform:scale(.97)}
     else if (t.dataset.t) { tab = t.dataset.t; fresh = {}; stMsg = ''; render(); if (tab === 'sm') stLoadList(); }
   });
   document.getElementById('bell').addEventListener('click', function () { if (!data) return; tab = 'nt'; render(); window.scrollTo(0, 0); });
-  app.addEventListener('change', function (ev) { if (ev.target.id === 'mon') { month = ev.target.value; render(); } });
+  app.addEventListener('change', function (ev) {
+    if (ev.target.id === 'mon') { month = ev.target.value; render(); }
+    else if (ev.target.id === 'orc' && ev.target.files && ev.target.files[0]) {
+      oCap(); oMsg = 'جارٍ تجهيز الصورة...'; render();
+      oImg(ev.target.files[0]).then(function (d) { oRcpt = d; oMsg = ''; render(); }).catch(function () { oRcpt = ''; oMsg = 'تعذّر قراءة الصورة. جرّب صورة أخرى.'; render(); });
+    }
+  });
   app.addEventListener('keydown', function (ev) { if (ev.key === 'Enter' && ev.target.id === 'pw') doLogin(); if (ev.key === 'Enter' && ev.target.id === 'opw') doOut(); });
 
   var base = 'https://www.gstatic.com/firebasejs/' + FB_VER + '/';

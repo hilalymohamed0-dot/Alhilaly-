@@ -1409,20 +1409,77 @@
     }).join('');
   }
 
+  // ===== طلبات الاشتراك (شام كاش) =====
+  var rqList = null, rqMsg = '', rqBig = '', pyImg = '', pyNote = '', pyCfg = null;
+  function rqCapture() { var n = document.getElementById('pyn'); if (n) pyNote = n.value; }
+  function payImg(file, max, q) {
+    return new Promise(function (res, rej) {
+      var url = URL.createObjectURL(file), im = new Image();
+      im.onload = function () {
+        var r = Math.min(1, max / Math.max(im.width, im.height)), c = document.createElement('canvas');
+        c.width = Math.round(im.width * r); c.height = Math.round(im.height * r);
+        var cx = c.getContext('2d'); cx.fillStyle = '#fff'; cx.fillRect(0, 0, c.width, c.height); cx.drawImage(im, 0, 0, c.width, c.height);
+        URL.revokeObjectURL(url);
+        res(c.toDataURL('image/jpeg', q));
+      };
+      im.onerror = function () { URL.revokeObjectURL(url); rej(new Error('img')); };
+      im.src = url;
+    });
+  }
+  function rqLoad() {
+    if (!fs || !FX) return;
+    function safe(p) { return p.catch(function (e) { console.log('rq', e); return null; }); }
+    Promise.all([safe(FX.getDocs(FX.collection(fs, 'reqs'))), safe(FX.getDocs(FX.collection(fs, 'subs'))), safe(FX.getDoc(FX.doc(fs, 'cfg', 'pay')))]).then(function (r) {
+      if (!r[0]) { rqList = []; rqMsg = 'لا توجد صلاحية. أضف قواعد الدفع في Firebase أولاً.'; render(); return; }
+      var a = [], m = {};
+      r[0].forEach(function (d) { var o = d.data(); o.id = d.id; a.push(o); });
+      if (r[1]) r[1].forEach(function (d) { m[d.id] = d.data().c || {}; });
+      rqList = a; sbSubs = m;
+      pyCfg = (r[2] && r[2].exists()) ? r[2].data() : null;
+      if (!pyNote && pyCfg) pyNote = pyCfg.note || '';
+      render();
+    });
+  }
+  function rqView() {
+    var cur = pyImg || (pyCfg && pyCfg.img) || '';
+    var h = '<div class="card"><div class="name">إعدادات الدفع (شام كاش)</div>' +
+      (cur ? '<img src="' + cur + '" style="display:block;max-width:220px;width:100%;margin:10px auto;border-radius:10px">' : '<div class="sub" style="margin-top:6px">لم تُضف صورة الباركود بعد.</div>') +
+      '<label class="btn alt" style="display:block;text-align:center;margin-top:8px">اختيار صورة الباركود<input type="file" id="pyf" accept="image/*" style="display:none"></label>' +
+      '<input id="pyn" placeholder="ملاحظة تظهر للطالب (مثال: ادفع المبلغ ثم أرسل رقم العملية)" value="' + esc(pyNote) + '" style="margin-top:8px">' +
+      '<button class="btn" data-a="pysave" style="margin-top:8px;width:100%">حفظ الإعدادات</button>' +
+      (rqMsg ? '<div class="sub" style="margin-top:6px;color:#1a6f6f;line-height:1.8">' + esc(rqMsg) + '</div>' : '') + '</div>';
+    if (rqList === null) return h + '<div class="empty">جارٍ التحميل...</div>';
+    var L = rqList.slice().sort(function (x, y) { return ((x.st === 'new' ? 0 : 1) - (y.st === 'new' ? 0 : 1)) || ((y.w || 0) - (x.w || 0)); });
+    var nn = L.filter(function (x) { return x.st === 'new'; }).length;
+    h += '<div class="card"><div class="name">طلبات الاشتراك (' + nn + ' جديد)</div><div class="sub" style="margin-top:6px;line-height:1.8">قارن رقم العملية والمبلغ مع حركات حسابك في شام كاش قبل القبول. مدة التفعيل عند القبول:</div><div class="chips" style="margin-top:6px">' +
+      [[30, 'شهر'], [90, '3 أشهر'], [365, 'سنة']].map(function (d) { return '<button class="chip' + (sbDur === d[0] ? ' on' : '') + '" data-a="rqdur" data-v="' + d[0] + '">' + d[1] + '</button>'; }).join('') + '</div></div>';
+    if (!L.length) return h + '<div class="empty">لا توجد طلبات بعد</div>';
+    return h + L.map(function (r) {
+      var big = rqBig === r.id, d = new Date(r.w || 0), ds = new Date(d - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16).replace('T', ' ');
+      return '<div class="card"><div class="row" style="gap:8px"><div style="flex:1"><div class="name">' + esc(r.n || 'بدون اسم') + '</div>' +
+        '<div class="sub" dir="ltr" style="text-align:right">' + esc(r.ph) + '</div></div>' +
+        '<span class="sub" style="font-weight:bold;white-space:nowrap">' + (r.st === 'ok' ? '✅ مفعّل' : r.st === 'no' ? '❌ مرفوض' : '⏳ جديد') + '</span></div>' +
+        '<div class="sub" style="margin-top:6px;line-height:1.9">' + esc(r.ct || '') + ' · ' + moneyH(r.p || 0) + '<br>رقم العملية: <b dir="ltr">' + esc(r.tx || '') + '</b><br><span dir="ltr">' + ds + '</span></div>' +
+        (r.img ? '<button class="btn x" data-a="rqbig" data-id="' + esc(r.id) + '" style="margin-top:6px">' + (big ? 'إخفاء الإيصال' : 'عرض الإيصال') + '</button>' + (big ? '<img src="' + r.img + '" style="display:block;width:100%;margin-top:8px;border-radius:10px">' : '') : '') +
+        (r.st === 'new' ? '<div class="row" style="margin-top:8px;gap:8px"><button class="btn" data-a="rqok" data-id="' + esc(r.id) + '" style="flex:1">قبول وتفعيل</button><button class="btn x" data-a="rqno" data-id="' + esc(r.id) + '" style="flex:1">رفض</button></div>'
+          : '<button class="btn x" data-a="rqdel" data-id="' + esc(r.id) + '" style="margin-top:8px">حذف الطلب</button>') + '</div>';
+    }).join('');
+  }
+
   var GROUPS = [
     { id: 's', t: 'الطلاب', k: [['st', 'قائمة الطلاب'], ['pt', 'البوابة']] },
     { id: 'a', t: 'الحضور', k: [['at', 'تسجيل الحضور'], ['fl', 'المتابعة'], ['rp', 'تقرير الصف'], ['sr', 'تقرير طالب'], ['wk', 'أسبوعي'], ['mp', 'شهري']] },
     { id: 'm', t: 'الدراسة', k: [['mk', 'العلامات'], ['sm', 'المذاكرة'], ['sc', 'جدول الحصص']] },
     { id: 'f', t: 'الأقساط', k: [['fe', 'الأقساط']] },
     { id: 'n', t: 'الإعلانات', k: [['an', 'الإعلانات'], ['hw', 'واجبات وامتحانات']] },
-    { id: 'o', t: 'الدورات', k: [['cr', 'الدورات'], ['sb', 'المشتركون']] },
+    { id: 'o', t: 'الدورات', k: [['cr', 'الدورات'], ['sb', 'المشتركون'], ['rq', 'طلبات الاشتراك']] },
     { id: 'l', t: 'السجل', k: [['lg', 'سجل التعديلات']] }
   ];
   var lastIn = {};
 
   function render() {
     if (authState !== 'in') { app.innerHTML = authView(); return; }
-    var v = tab === 'st' ? studentsView() : tab === 'at' ? attView() : tab === 'rp' ? repView() : tab === 'mk' ? marksView() : tab === 'fe' ? feesView() : tab === 'an' ? annView() : tab === 'wk' ? wkView() : tab === 'mp' ? mpView() : tab === 'pt' ? portalView() : tab === 'sm' ? smView() : tab === 'hw' ? hwView() : tab === 'fl' ? flView() : tab === 'sc' ? scView() : tab === 'lg' ? lgView() : tab === 'cr' ? crView() : tab === 'sb' ? sbView() : stuView();
+    var v = tab === 'st' ? studentsView() : tab === 'at' ? attView() : tab === 'rp' ? repView() : tab === 'mk' ? marksView() : tab === 'fe' ? feesView() : tab === 'an' ? annView() : tab === 'wk' ? wkView() : tab === 'mp' ? mpView() : tab === 'pt' ? portalView() : tab === 'sm' ? smView() : tab === 'hw' ? hwView() : tab === 'fl' ? flView() : tab === 'sc' ? scView() : tab === 'lg' ? lgView() : tab === 'cr' ? crView() : tab === 'sb' ? sbView() : tab === 'rq' ? rqView() : stuView();
     var ph = '';
     if (tab === 'rp') ph = printHead('تقرير الصف الشهري');
     else if (tab === 'sr' && curStudent()) ph = printHead('تقرير الطالب: ' + curStudent().name, false, stuAll ? 'كل المدة' : 'الشهر: ' + month);
@@ -1763,7 +1820,7 @@
     if (!t) return;
     var nt0 = document.getElementById('nt'); if (nt0) noteDraft = nt0.value;
     var im0 = document.getElementById('imp'); if (im0) impDraft = im0.value;
-    captureAnn(); captureWk(); smCapture(); hwCapture(); scCapture(); crCapture();
+    captureAnn(); captureWk(); smCapture(); hwCapture(); scCapture(); crCapture(); rqCapture();
     var cr0 = document.getElementById('cr'), cs0 = curStudent();
     if (cr0 && cs0) certText = (cr0.value.trim() === certAuto(cs0).trim()) ? '' : cr0.value;
     var a = t.dataset.a, id = t.dataset.id;
@@ -1793,7 +1850,7 @@
     if (a === 'smdel') { smDel(t.dataset.id); return; }
     if (a === 'smvid') { smVideo(); return; }
     if (a === 'restore') { var rf = document.getElementById('rf'); if (rf) rf.click(); return; }
-    if (a === 'tab') { tab = t.dataset.v; if (tab === 'sm') smLoad(); if (tab === 'cr') crLoad(); if (tab === 'sb') sbLoad(); }
+    if (a === 'tab') { tab = t.dataset.v; if (tab === 'sm') smLoad(); if (tab === 'cr') crLoad(); if (tab === 'sb') sbLoad(); if (tab === 'rq') rqLoad(); }
     else if (a === 'smsubj') { smSubj = t.dataset.v; }
     else if (a === 'flwa') {
       var flx = flList().filter(function (z) { return z.s.id === id; })[0];
@@ -1861,6 +1918,41 @@
       if (!confirm('إلغاء اشتراك هذا الطالب بالدورة؟')) return;
       var sbup = {}; sbup['c.' + t.dataset.cid] = FX.deleteField();
       FX.updateDoc(FX.doc(fs, 'subs', id), sbup).then(function () { sbMsg = '✓ تم إلغاء الاشتراك.'; sbLoad(); }).catch(function (e) { sbMsg = crErr(e, 'sbcancel'); render(); });
+      return;
+    }
+    else if (a === 'rqdur') { sbDur = parseInt(t.dataset.v, 10) || 30; }
+    else if (a === 'rqbig') { rqBig = (rqBig === id) ? '' : id; }
+    else if (a === 'pysave') {
+      if (!fs || !FX) { alert('تأكد من الاتصال بالإنترنت.'); return; }
+      var pyo = { note: pyNote.trim(), img: pyImg || (pyCfg && pyCfg.img) || '', w: Date.now() };
+      FX.setDoc(FX.doc(fs, 'cfg', 'pay'), pyo).then(function () { pyImg = ''; rqMsg = '✓ تم حفظ إعدادات الدفع.'; rqLoad(); }).catch(function (e) { rqMsg = crErr(e, 'pysave'); render(); });
+      return;
+    }
+    else if (a === 'rqok') {
+      var rq1 = (rqList || []).filter(function (x) { return x.id === id; })[0];
+      if (!rq1) return;
+      if (!confirm('تفعيل دورة «' + rq1.ct + '» للطالب ' + rq1.n + ' لمدة ' + sbDur + ' يوماً؟')) return;
+      var rqcur = (sbSubs[rq1.ph] || {})[rq1.cid] || 0, rqx = {};
+      rqx[rq1.cid] = Math.max(rqcur, Date.now()) + sbDur * 86400000;
+      FX.setDoc(FX.doc(fs, 'subs', rq1.ph), { c: rqx, u: Date.now() }, { merge: true }).then(function () {
+        return FX.updateDoc(FX.doc(fs, 'reqs', id), { st: 'ok', t: Date.now() });
+      }).then(function () {
+        logAdd('قبول اشتراك ' + rq1.n + ' بدورة ' + rq1.ct); save();
+        rqMsg = '✓ تم التفعيل حتى ' + sbDate(rqx[rq1.cid]) + '.'; rqBig = ''; rqLoad();
+      }).catch(function (e) { rqMsg = crErr(e, 'rqok'); render(); });
+      return;
+    }
+    else if (a === 'rqno') {
+      var rq2 = (rqList || []).filter(function (x) { return x.id === id; })[0];
+      if (!rq2 || !confirm('رفض طلب ' + rq2.n + '؟')) return;
+      FX.updateDoc(FX.doc(fs, 'reqs', id), { st: 'no', t: Date.now() }).then(function () {
+        logAdd('رفض طلب اشتراك ' + rq2.n + ' بدورة ' + rq2.ct); save(); rqMsg = '✓ تم رفض الطلب.'; rqLoad();
+      }).catch(function (e) { rqMsg = crErr(e, 'rqno'); render(); });
+      return;
+    }
+    else if (a === 'rqdel') {
+      if (!confirm('حذف هذا الطلب نهائياً؟ (بعد الحذف يقدر الطالب يرسل طلباً جديداً بنفس رقم العملية)')) return;
+      FX.deleteDoc(FX.doc(fs, 'reqs', id)).then(function () { rqLoad(); }).catch(function (e) { rqMsg = crErr(e, 'rqdel'); render(); });
       return;
     }
     else if (a === 'scday') { scDay = parseInt(t.dataset.v, 10); }
@@ -2093,12 +2185,18 @@
     if (e.target.id === 'mo' && e.target.value) { month = e.target.value; render(); }
     if (e.target.id === 'sel' && e.target.value) { sel = e.target.value; render(); }
     if (e.target.id === 'sj' && e.target.value) { captureDraft(); subj = e.target.value; render(); }
+    if (e.target.id === 'pyf' && e.target.files && e.target.files[0]) {
+      rqCapture(); rqMsg = 'جارٍ تجهيز الصورة...'; render();
+      payImg(e.target.files[0], 900, 0.85).then(function (d) { pyImg = d; rqMsg = 'اضغط «حفظ الإعدادات» لاعتماد الصورة.'; render(); }).catch(function () { rqMsg = 'تعذّر قراءة الصورة.'; render(); });
+      return;
+    }
     if (e.target.id === 'smf' && e.target.files && e.target.files[0]) { smCapture(); smFile = e.target.files[0]; smMsg = ''; render(); }
     if (e.target.id === 'rf' && e.target.files && e.target.files[0] && isAdmin) { restoreFrom(e.target.files[0]); }
   });
   app.addEventListener('input', function (e) {
     if (e.target.id === 'smt') { smTitle = e.target.value; return; }
     if (e.target.id === 'smu') { smUrl = e.target.value; return; }
+    if (e.target.id === 'pyn') { rqCapture(); return; }
     if (e.target.id === 'crt' || e.target.id === 'crd' || e.target.id === 'crp' || e.target.id === 'lst' || e.target.id === 'lsu') { crCapture(); return; }
     if (e.target.id === 'hwt') { hwTitle = e.target.value; return; }
     if (e.target.id === 'hwd') { hwDate = e.target.value; return; }
