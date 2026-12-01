@@ -490,24 +490,31 @@ button:active{transform:scale(.97)}
       }).catch(function (e) { console.log(e); if (oCid === cid) { oLessons = []; oMsg = 'تعذّر تحميل الدروس. تأكد من الإنترنت.'; render(); } });
     });
   }
-  var oSj = '', oTc = '';
+  var oLv = '', oSj = '', oTc = '';
+  var O_LV = ['التاسع', 'البكالوريا', 'أخرى'];
   function oChip(k, v, label, on) { return '<button class="pill' + (on ? ' on' : '') + '" data-' + k + '="' + esc(v) + '">' + esc(label) + '</button>'; }
   function oListView() {
     if (oCourses === null) return '<div class="empty">جارٍ تحميل الدورات...</div>';
     if (!oCourses.length) return '<div class="empty">لا توجد دورات حالياً. ترقّب الدورات القادمة.</div>';
+    var lvs = { 'التاسع': 1, 'البكالوريا': 1 };
+    oCourses.forEach(function (c) { lvs[c.lv || 'أخرى'] = 1; });
+    if (oLv && !lvs[oLv]) oLv = '';
+    var inLv = oCourses.filter(function (c) { return !oLv || (c.lv || 'أخرى') === oLv; });
     var sj = {}, tc = {};
-    oCourses.forEach(function (c) { sj[c.s || 'أخرى'] = 1; });
+    inLv.forEach(function (c) { sj[c.s || 'أخرى'] = 1; });
     if (oSj && !sj[oSj]) oSj = '';
-    oCourses.forEach(function (c) { if ((c.s || 'أخرى') === oSj) tc[c.m || 'أخرى'] = 1; });
+    inLv.forEach(function (c) { if ((c.s || 'أخرى') === oSj) tc[c.m || 'أخرى'] = 1; });
     if (oTc && !tc[oTc]) oTc = '';
-    var h = '<div class="card"><div class="sub">المادة</div><div class="pills">' + oChip('osj', '', 'الكل', !oSj) + Object.keys(sj).map(function (k) { return oChip('osj', k, k, oSj === k); }).join('') + '</div>';
+    var h = '<div class="card"><div class="sub">القسم</div><div class="pills">' + oChip('olv', '', 'الكل', !oLv) + O_LV.filter(function (k) { return lvs[k]; }).map(function (k) { return oChip('olv', k, k, oLv === k); }).join('') + '</div>';
+    if (Object.keys(sj).length) h += '<div class="sub" style="margin-top:8px">المادة</div><div class="pills">' + oChip('osj', '', 'الكل', !oSj) + Object.keys(sj).map(function (k) { return oChip('osj', k, k, oSj === k); }).join('') + '</div>';
     if (oSj && Object.keys(tc).length > 1) h += '<div class="sub" style="margin-top:8px">الأستاذ</div><div class="pills">' + oChip('otc', '', 'الكل', !oTc) + Object.keys(tc).map(function (k) { return oChip('otc', k, k, oTc === k); }).join('') + '</div>';
     h += '</div>';
-    var L = oCourses.filter(function (c) { return (!oSj || (c.s || 'أخرى') === oSj) && (!oTc || (c.m || 'أخرى') === oTc); });
+    var L = inLv.filter(function (c) { return (!oSj || (c.s || 'أخرى') === oSj) && (!oTc || (c.m || 'أخرى') === oTc); });
+    if (!L.length) return h + '<div class="empty">لا توجد دورات في هذا القسم بعد.</div>';
     return h + L.map(function (c) {
       var ok = oAccess(c), live = c.p && (oSubs[c.id] || 0) > Date.now();
       var st = !c.p ? 'مجانية' : live ? 'مفعّلة حتى ' + oDate(oSubs[c.id]) : 'غير مشترك';
-      return '<div class="card"><div class="row" style="gap:8px"><div><div class="name">' + esc(c.t) + '</div><div class="sub" style="line-height:1.7">' + esc((c.s || '') + (c.m ? ' · الأستاذ ' + c.m : '')) + (c.d ? '<br>' + esc(c.d) : '') + '</div></div>' +
+      return '<div class="card"><div class="row" style="gap:8px"><div><div class="name">' + esc(c.t) + '</div><div class="sub" style="line-height:1.7">' + esc((c.lv ? c.lv + ' · ' : '') + (c.s || '') + (c.m ? ' · الأستاذ ' + c.m : '')) + (c.d ? '<br>' + esc(c.d) : '') + '</div></div>' +
         '<span class="due' + (ok ? '' : ' soon') + '">' + esc(st) + '</span></div>' +
         '<div class="row" style="margin-top:10px"><b>' + (c.p ? money(c.p) : 'مجانية') + '</b><button class="btn sm" data-oc="' + esc(c.id) + '">' + (ok ? 'فتح الدورة' : 'التفاصيل') + '</button></div></div>';
     }).join('');
@@ -565,6 +572,7 @@ button:active{transform:scale(.97)}
     else if (t.dataset.play) { oPlay = t.dataset.play; render(); window.scrollTo(0, 0); }
     else if (t.id === 'oclose') { oCid = ''; oPlay = ''; oLessons = null; render(); }
     else if (t.dataset.oc) { oOpen(t.dataset.oc); }
+    else if (t.hasAttribute('data-olv')) { oLv = t.dataset.olv; oSj = ''; oTc = ''; render(); }
     else if (t.hasAttribute('data-osj')) { oSj = t.dataset.osj; oTc = ''; render(); }
     else if (t.hasAttribute('data-otc')) { oTc = t.dataset.otc; render(); }
     else if (t.id === 'out') { stopWatch(); data = null; tab = 'at'; fresh = {}; stList = null; stSubj = ''; stMsg = ''; stDl = ''; MA.signOut(AUTH); }
