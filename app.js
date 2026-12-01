@@ -1479,7 +1479,7 @@
       return '<div class="card"><div class="row" style="gap:8px"><div style="flex:1"><div class="name">' + esc(r.n || 'بدون اسم') + '</div>' +
         '<div class="sub" dir="ltr" style="text-align:right">' + esc(r.ph) + '</div></div>' +
         '<span class="sub" style="font-weight:bold;white-space:nowrap">' + (r.st === 'ok' ? '✅ مفعّل' : r.st === 'no' ? '❌ مرفوض' : '⏳ جديد') + '</span></div>' +
-        '<div class="sub" style="margin-top:6px;line-height:1.9">' + esc(r.ct || '') + ' · ' + moneyH(r.p || 0) + '<br>رقم العملية: <b dir="ltr">' + esc(r.tx || '') + '</b><br><span dir="ltr">' + ds + '</span></div>' +
+        '<div class="sub" style="margin-top:6px;line-height:1.9">' + esc(r.ct || '') + ' · ' + moneyH(r.p || 0) + '<br>رقم العملية: <b dir="ltr">' + esc(r.tx || '') + '</b><br><span dir="ltr">' + ds + '</span>' + (r.why ? '<br>السبب: ' + esc(r.why) : '') + '</div>' +
         (r.img ? '<button class="btn x" data-a="rqbig" data-id="' + esc(r.id) + '" style="margin-top:6px">' + (big ? 'إخفاء الإيصال' : 'عرض الإيصال') + '</button>' + (big ? '<img src="' + r.img + '" style="display:block;width:100%;margin-top:8px;border-radius:10px">' : '') : '') +
         (r.st === 'new' ? '<div class="row" style="margin-top:8px;gap:8px"><button class="btn" data-a="rqok" data-id="' + esc(r.id) + '" style="flex:1">قبول وتفعيل</button><button class="btn x" data-a="rqno" data-id="' + esc(r.id) + '" style="flex:1">رفض</button></div>'
           : '<button class="btn x" data-a="rqdel" data-id="' + esc(r.id) + '" style="margin-top:8px">حذف الطلب</button>') + '</div>';
@@ -1970,9 +1970,12 @@
     }
     else if (a === 'rqno') {
       var rq2 = (rqList || []).filter(function (x) { return x.id === id; })[0];
-      if (!rq2 || !confirm('رفض طلب ' + rq2.n + '؟')) return;
-      FX.updateDoc(FX.doc(fs, 'reqs', id), { st: 'no', t: Date.now() }).then(function () {
-        logAdd('رفض طلب اشتراك ' + rq2.n + ' بدورة ' + rq2.ct); save(); rqMsg = '✓ تم رفض الطلب.'; rqLoad();
+      if (!rq2) return;
+      var rqwhy = prompt('سبب الرفض (يظهر للطالب بالتطبيق). مثال: المبلغ ناقص، أو رقم العملية غير صحيح:', '');
+      if (rqwhy === null) return;
+      rqwhy = String(rqwhy).trim().slice(0, 200);
+      FX.updateDoc(FX.doc(fs, 'reqs', id), { st: 'no', why: rqwhy, t: Date.now() }).then(function () {
+        logAdd('رفض طلب اشتراك ' + rq2.n + ' بدورة ' + rq2.ct + (rqwhy ? ' - السبب: ' + rqwhy.slice(0, 60) : '')); save(); rqMsg = '✓ تم رفض الطلب.'; rqLoad();
       }).catch(function (e) { rqMsg = crErr(e, 'rqno'); render(); });
       return;
     }

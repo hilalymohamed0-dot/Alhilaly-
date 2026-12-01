@@ -387,7 +387,7 @@ button:active{transform:scale(.97)}
     var mine = oReqs.filter(function (x) { return x.cid === c.id; }).sort(function (a, b) { return (b.w || 0) - (a.w || 0); })[0];
     var h = '<div class="card"><div class="name">الاشتراك في الدورة</div><div class="sub" style="margin-top:6px;line-height:1.9">سعر الدورة: <b>' + money(c.p) + '</b></div>';
     if (mine && mine.st === 'new') return h + '<div class="sub" style="margin-top:8px;line-height:1.9">⏳ طلبك قيد المراجعة. بعد التأكد من الدفع تُفتح لك الدورة، ارجع وافتحها بعد قليل.</div></div>';
-    if (mine && mine.st === 'no') h += '<div class="err" style="margin-top:8px">تم رفض طلبك السابق. تأكد من رقم العملية وصورة الإيصال وأرسل من جديد، أو تواصل مع الإدارة.</div>';
+    if (mine && mine.st === 'no') h += '<div class="err" style="margin-top:8px;line-height:1.9">تم رفض طلبك السابق.' + (mine.why ? '<br>السبب: ' + esc(mine.why) : '') + '<br>صحّح وأرسل طلباً جديداً، أو تواصل مع الإدارة.</div>';
     h += (oPay && oPay.img ? '<div class="sub" style="margin-top:8px">1) ادفع المبلغ عبر شام كاش بمسح الباركود:</div><img src="' + esc(oPay.img) + '" style="display:block;max-width:240px;width:100%;margin:8px auto;border-radius:10px">' :
       '<div class="sub" style="margin-top:8px;line-height:1.8">الدفع عبر شام كاش: تواصل مع إدارة المعهد للحصول على الباركود.</div>') +
       (oPay && oPay.note ? '<div class="sub" style="line-height:1.8">' + esc(oPay.note) + '</div>' : '') +
