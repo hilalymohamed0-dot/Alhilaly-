@@ -71,7 +71,7 @@
   var wkEnd = today(), wkExtra = '', frExtra = '', mpBusy = false;
   var hwKind = 'hw', hwSubj = '', hwTitle = '', hwDate = '';
   var scDay = -1, scSubj = '', scA = '', scB = '';
-  var smSubj = '', smTitle = '', smFile = null, smBusy = '', smMsg = '', smList = null, smLoading = false;
+  var smUrl = '', smSubj = '', smTitle = '', smFile = null, smBusy = '', smMsg = '', smList = null, smLoading = false;
 
   function normName(x) { return String(x || '').replace(/\s+/g, ' ').trim().toLowerCase(); }
   function parseImport(text) {
@@ -1091,7 +1091,7 @@
   }
   function fmtSize(b) { return b >= 1048576 ? (b / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(b / 1024)) + ' KB'; }
   function smPad(i) { return String(1000 + i).slice(1); }
-  function smCapture() { var t = document.getElementById('smt'); if (t) smTitle = t.value; }
+  function smCapture() { var t = document.getElementById('smt'), u = document.getElementById('smu'); if (t) smTitle = t.value; if (u) smUrl = u.value; }
   function smView() {
     var subs = db.subjects || [];
     if (!subs.length) return '<div class="empty">أضف المواد أولاً</div>';
@@ -1108,13 +1108,17 @@
       '<div class="sub" style="margin-top:6px;line-height:1.8">' + (smFile ? '📎 ' + esc(smFile.name) + ' (' + fmtSize(smFile.size) + ')' : 'لم يتم اختيار ملف') + '</div>' +
       '<button class="btn" data-a="smup" style="margin-top:8px;width:100%"' + (smBusy ? ' disabled' : '') + '>' + (smBusy ? esc(smBusy) : 'رفع الملف للطلاب') + '</button>' +
       '<div class="sub" style="margin-top:6px;line-height:1.8">الحد الأقصى 8 ميغا للملف. الصور تُضغط تلقائياً. الملف يظهر عند طلاب ' + esc(TITLE) + ' فقط.</div>' +
+      '<div style="margin-top:14px;padding-top:10px;border-top:1px dashed rgba(128,128,128,.5)"><div class="name">🎬 أو أضف فيديو بالرابط</div>' +
+      '<input id="smu" dir="ltr" placeholder="https://youtu.be/..." value="' + esc(smUrl) + '" style="margin-top:8px;text-align:left">' +
+      '<button class="btn" data-a="smvid" style="margin-top:8px;width:100%"' + (smBusy ? ' disabled' : '') + '>إضافة الفيديو للطلاب</button>' +
+      '<div class="sub" style="margin-top:6px;line-height:1.8">ارفع الفيديو على يوتيوب بخيار «غير مدرج»، انسخ رابطه والصقه هنا، واكتب العنوان في الخانة أعلاه. يظهر للطلاب في المادة المختارة وبينفتح بنقرة.</div></div>' +
       (smMsg ? '<div class="sub" style="margin-top:6px;color:#1a6f6f">' + esc(smMsg) + '</div>' : '') + '</div>';
     if (smList === null) return h + '<div class="empty">' + (smLoading ? 'جارٍ تحميل الملفات...' : '') + '</div>';
     var mine = smList.filter(function (f) { return f.s === smSubj; });
     if (!mine.length) return h + '<div class="empty">لا توجد ملفات في مادة ' + esc(smSubj) + ' بعد</div>';
     [smSubj].forEach(function (sj) {
       h += '<div class="card"><div class="name">ملفات ' + esc(sj) + ' (' + mine.length + ')</div>' + mine.map(function (f) {
-        return '<div class="row" style="margin-top:8px;gap:8px"><div class="sub" style="line-height:1.7;flex:1"><b>' + esc(f.t) + '</b><br><span dir="ltr">' + esc(new Date(f.w || 0).toISOString().slice(0, 10)) + '</span> · ' + fmtSize(f.sz || 0) +
+        return '<div class="row" style="margin-top:8px;gap:8px"><div class="sub" style="line-height:1.7;flex:1"><b>' + esc(f.t) + '</b><br><span dir="ltr">' + esc(new Date(f.w || 0).toISOString().slice(0, 10)) + '</span> · ' + (f.m === 'video/link' ? '🎬 فيديو' : fmtSize(f.sz || 0)) +
           '</div><button class="btn x" data-a="smdel" data-id="' + esc(f.id) + '">حذف</button></div>';
       }).join('') + '</div>';
     });
@@ -1196,6 +1200,26 @@
       smMsg = (e && e.message === 'big') ? 'حجم الملف أكبر من 8 ميغا. صغّر الملف ثم أعد المحاولة.' :
         (e && e.code === 'permission-denied') ? 'لا توجد صلاحية. أضف قواعد المذاكرة في Firebase أولاً.' : 'فشل الرفع. تأكد من الإنترنت وأعد المحاولة.';
       smDelChunks(id, written + 1); render();
+    });
+  }
+  function smVideo() {
+    smCapture();
+    if (smBusy) return;
+    if (!fs || !FX || !navigator.onLine) { alert('تأكد من الاتصال بالإنترنت ثم أعد المحاولة.'); return; }
+    var title = smTitle.trim(), url = smUrl.trim();
+    if (!smSubj) { alert('اختر المادة.'); return; }
+    if (!title) { alert('اكتب عنوان الفيديو.'); return; }
+    if (!/^https:\/\/[^\s]+$/i.test(url)) { alert('الصق رابطاً صحيحاً يبدأ بـ https://'); return; }
+    var id = 'f' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+    smBusy = 'جارٍ الإضافة...'; smMsg = ''; render();
+    // الفيديو يُخزَّن كرابط فقط: الرابط في الحقل x والنوع m = video/link، بنفس مجموعة study الحالية
+    FX.setDoc(FX.doc(fs, 'study', id), { c: CLS, s: smSubj, t: title, n: 0, sz: 0, m: 'video/link', x: url, w: Date.now(), by: curEmail }).then(function () {
+      logAdd('إضافة فيديو ' + smSubj + ': ' + title.slice(0, 50)); save();
+      smTitle = ''; smUrl = ''; smBusy = ''; smMsg = '✓ تمت إضافة الفيديو وصار ظاهراً للطلاب.'; smLoad();
+    }).catch(function (e) {
+      console.log('video', e); smBusy = '';
+      smMsg = (e && e.code === 'permission-denied') ? 'لا توجد صلاحية. أضف قواعد المذاكرة في Firebase أولاً.' : 'فشلت الإضافة. تأكد من الإنترنت وأعد المحاولة.';
+      render();
     });
   }
   function smDel(id) {
@@ -1289,19 +1313,116 @@
     return h;
   }
 
+  // ===== منصة الدورات (للطلاب من خارج المعهد) =====
+  var crList = null, crLessons = null, crSel = '', crMsg = '', crT = '', crD = '', crP = '', lsT = '', lsU = '';
+  var sbList = null, sbSubs = {}, sbOpen = '', sbCourse = '', sbDur = 30, sbMsg = '';
+  function crCapture() {
+    var a = document.getElementById('crt'), b = document.getElementById('crd'), c = document.getElementById('crp'), d = document.getElementById('lst'), e = document.getElementById('lsu');
+    if (a) crT = a.value; if (b) crD = b.value; if (c) crP = c.value; if (d) lsT = d.value; if (e) lsU = e.value;
+  }
+  function crRender() { crCapture(); render(); }
+  function crErr(e, what) {
+    console.log(what, e);
+    return (e && e.code === 'permission-denied') ? 'لا توجد صلاحية. أضف قواعد الدورات في Firebase أولاً.' : 'تعذّر الاتصال. تأكد من الإنترنت وأعد المحاولة.';
+  }
+  function crLoad() {
+    if (!fs || !FX) return;
+    FX.getDocs(FX.collection(fs, 'courses')).then(function (snap) {
+      var a = []; snap.forEach(function (d) { var o = d.data(); o.id = d.id; a.push(o); });
+      a.sort(function (x, y) { return (x.w || 0) - (y.w || 0); });
+      crList = a; crRender();
+    }).catch(function (e) { if (crList === null) crList = []; crMsg = crErr(e, 'courses'); crRender(); });
+  }
+  function crLessonsLoad(cid) {
+    crLessons = null; crRender();
+    FX.getDocs(FX.collection(fs, 'courses', cid, 'lessons')).then(function (snap) {
+      var a = []; snap.forEach(function (d) { var o = d.data(); o.id = d.id; a.push(o); });
+      a.sort(function (x, y) { return (x.o || 0) - (y.o || 0); });
+      crLessons = a; crRender();
+    }).catch(function (e) { crLessons = []; crMsg = crErr(e, 'lessons'); crRender(); });
+  }
+  function crLessonsPanel(c) {
+    var h = '<div style="margin-top:10px;padding-top:8px;border-top:1px dashed rgba(128,128,128,.5)">';
+    if (crLessons === null) h += '<div class="sub">جارٍ تحميل الدروس...</div>';
+    else if (!crLessons.length) h += '<div class="sub">لا توجد دروس بعد.</div>';
+    else h += crLessons.map(function (x, i) {
+      return '<div class="row" style="margin-top:6px;gap:8px"><div class="sub" style="flex:1;line-height:1.7">' + (i + 1) + '. <b>' + esc(x.t) + '</b></div><button class="btn x" data-a="lsdel" data-id="' + esc(x.id) + '">حذف</button></div>';
+    }).join('');
+    h += '<input id="lst" placeholder="عنوان الدرس" value="' + esc(lsT) + '" style="margin-top:8px">' +
+      '<input id="lsu" dir="ltr" placeholder="https://youtu.be/..." value="' + esc(lsU) + '" style="margin-top:8px;text-align:left">' +
+      '<button class="btn" data-a="lsadd" style="margin-top:8px;width:100%">إضافة الدرس</button>' +
+      '<div class="row" style="margin-top:8px;gap:8px"><button class="btn x" data-a="crtog" data-id="' + esc(c.id) + '" style="flex:1">' + (c.off ? 'إظهار الدورة' : 'إخفاء الدورة') + '</button>' +
+      '<button class="btn x" data-a="crdel" data-id="' + esc(c.id) + '" style="flex:1">حذف الدورة</button></div></div>';
+    return h;
+  }
+  function crView() {
+    var h = '<div class="card"><div class="name">إضافة دورة جديدة</div>' +
+      '<input id="crt" placeholder="اسم الدورة (مثال: رياضيات - النهايات)" value="' + esc(crT) + '" style="margin-top:8px">' +
+      '<input id="crd" placeholder="وصف قصير (اختياري)" value="' + esc(crD) + '" style="margin-top:8px">' +
+      '<input id="crp" inputmode="numeric" placeholder="السعر بالليرة السورية الجديدة (0 = مجانية)" value="' + esc(crP) + '" style="margin-top:8px">' +
+      '<button class="btn" data-a="cradd" style="margin-top:8px;width:100%">إضافة الدورة</button>' +
+      (crMsg ? '<div class="sub" style="margin-top:6px;color:#1a6f6f">' + esc(crMsg) + '</div>' : '') + '</div>';
+    if (crList === null) return h + '<div class="empty">جارٍ التحميل...</div>';
+    if (!crList.length) return h + '<div class="empty">لا توجد دورات بعد</div>';
+    return h + crList.map(function (c) {
+      var on = crSel === c.id;
+      return '<div class="card"><div class="row" style="gap:8px"><div style="flex:1"><div class="name">' + esc(c.t) + (c.off ? ' <span class="sub">(مخفية)</span>' : '') + '</div>' +
+        '<div class="sub" style="line-height:1.7">' + esc(c.d || '') + '<br>' + (c.p ? moneyH(c.p) : 'مجانية') + '</div></div>' +
+        '<button class="btn x" data-a="crsel" data-id="' + esc(c.id) + '">' + (on ? 'إغلاق' : 'الدروس') + '</button></div>' + (on ? crLessonsPanel(c) : '') + '</div>';
+    }).join('');
+  }
+  function sbLoad() {
+    if (!fs || !FX) return;
+    Promise.all([FX.getDocs(FX.collection(fs, 'outs')), FX.getDocs(FX.collection(fs, 'subs')), FX.getDocs(FX.collection(fs, 'courses'))]).then(function (r) {
+      var a = [], m = {}, cs = [];
+      r[0].forEach(function (d) { var o = d.data(); o.id = d.id; a.push(o); });
+      r[1].forEach(function (d) { m[d.id] = d.data().c || {}; });
+      r[2].forEach(function (d) { var o = d.data(); o.id = d.id; cs.push(o); });
+      a.sort(function (x, y) { return (y.w || 0) - (x.w || 0); });
+      cs.sort(function (x, y) { return (x.w || 0) - (y.w || 0); });
+      sbList = a; sbSubs = m; crList = cs; render();
+    }).catch(function (e) { if (sbList === null) sbList = []; sbMsg = crErr(e, 'subs'); render(); });
+  }
+  function sbDate(ms) { return new Date(ms).toISOString().slice(0, 10); }
+  function sbView() {
+    if (sbList === null) return '<div class="empty">جارٍ التحميل...</div>';
+    var cs = crList || [];
+    var h = '<div class="card"><div class="name">الطلاب المسجّلون (' + sbList.length + ')</div><div class="sub" style="margin-top:6px;line-height:1.8">اضغط «تفعيل دورة» بعد ما تتأكد من وصول الدفعة إلى حسابك بشام كاش.</div>' +
+      (sbMsg ? '<div class="sub" style="margin-top:6px;color:#1a6f6f">' + esc(sbMsg) + '</div>' : '') + '</div>';
+    if (!sbList.length) return h + '<div class="empty">لا يوجد طلاب مسجّلون بعد.</div>';
+    return h + sbList.map(function (s) {
+      var mine = sbSubs[s.id] || {}, act = Object.keys(mine).map(function (cid) {
+        var c = cs.filter(function (x) { return x.id === cid; })[0], live = mine[cid] > Date.now();
+        return '<div class="row" style="margin-top:6px;gap:8px"><div class="sub" style="flex:1;line-height:1.7">' + (live ? '✅ ' : '⌛ ') + esc(c ? c.t : cid) + ' · <span dir="ltr">' + sbDate(mine[cid]) + '</span></div>' +
+          '<button class="btn x" data-a="sbcancel" data-id="' + esc(s.id) + '" data-cid="' + esc(cid) + '">إلغاء</button></div>';
+      }).join('');
+      var panel = '';
+      if (sbOpen === s.id) {
+        panel = '<div style="margin-top:10px;padding-top:8px;border-top:1px dashed rgba(128,128,128,.5)"><div class="sub">الدورة</div><div class="chips">' +
+          cs.map(function (c) { return '<button class="chip' + (sbCourse === c.id ? ' on' : '') + '" data-a="sbcourse" data-v="' + esc(c.id) + '">' + esc(c.t) + '</button>'; }).join('') + '</div>' +
+          '<div class="sub" style="margin-top:6px">المدة</div><div class="chips">' +
+          [[30, 'شهر'], [90, '3 أشهر'], [365, 'سنة']].map(function (d) { return '<button class="chip' + (sbDur === d[0] ? ' on' : '') + '" data-a="sbdur" data-v="' + d[0] + '">' + d[1] + '</button>'; }).join('') + '</div>' +
+          '<button class="btn" data-a="sbgrant" data-id="' + esc(s.id) + '" style="margin-top:8px;width:100%">تأكيد التفعيل</button></div>';
+      }
+      return '<div class="card"><div class="row" style="gap:8px"><div style="flex:1"><div class="name">' + esc(s.n || 'بدون اسم') + '</div><div class="sub" dir="ltr" style="text-align:right">' + esc(s.p || s.id) + '</div></div>' +
+        '<button class="btn x" data-a="sbopen" data-id="' + esc(s.id) + '">' + (sbOpen === s.id ? 'إغلاق' : 'تفعيل دورة') + '</button></div>' + act + panel + '</div>';
+    }).join('');
+  }
+
   var GROUPS = [
     { id: 's', t: 'الطلاب', k: [['st', 'قائمة الطلاب'], ['pt', 'البوابة']] },
     { id: 'a', t: 'الحضور', k: [['at', 'تسجيل الحضور'], ['fl', 'المتابعة'], ['rp', 'تقرير الصف'], ['sr', 'تقرير طالب'], ['wk', 'أسبوعي'], ['mp', 'شهري']] },
     { id: 'm', t: 'الدراسة', k: [['mk', 'العلامات'], ['sm', 'المذاكرة'], ['sc', 'جدول الحصص']] },
     { id: 'f', t: 'الأقساط', k: [['fe', 'الأقساط']] },
     { id: 'n', t: 'الإعلانات', k: [['an', 'الإعلانات'], ['hw', 'واجبات وامتحانات']] },
+    { id: 'o', t: 'الدورات', k: [['cr', 'الدورات'], ['sb', 'المشتركون']] },
     { id: 'l', t: 'السجل', k: [['lg', 'سجل التعديلات']] }
   ];
   var lastIn = {};
 
   function render() {
     if (authState !== 'in') { app.innerHTML = authView(); return; }
-    var v = tab === 'st' ? studentsView() : tab === 'at' ? attView() : tab === 'rp' ? repView() : tab === 'mk' ? marksView() : tab === 'fe' ? feesView() : tab === 'an' ? annView() : tab === 'wk' ? wkView() : tab === 'mp' ? mpView() : tab === 'pt' ? portalView() : tab === 'sm' ? smView() : tab === 'hw' ? hwView() : tab === 'fl' ? flView() : tab === 'sc' ? scView() : tab === 'lg' ? lgView() : stuView();
+    var v = tab === 'st' ? studentsView() : tab === 'at' ? attView() : tab === 'rp' ? repView() : tab === 'mk' ? marksView() : tab === 'fe' ? feesView() : tab === 'an' ? annView() : tab === 'wk' ? wkView() : tab === 'mp' ? mpView() : tab === 'pt' ? portalView() : tab === 'sm' ? smView() : tab === 'hw' ? hwView() : tab === 'fl' ? flView() : tab === 'sc' ? scView() : tab === 'lg' ? lgView() : tab === 'cr' ? crView() : tab === 'sb' ? sbView() : stuView();
     var ph = '';
     if (tab === 'rp') ph = printHead('تقرير الصف الشهري');
     else if (tab === 'sr' && curStudent()) ph = printHead('تقرير الطالب: ' + curStudent().name, false, stuAll ? 'كل المدة' : 'الشهر: ' + month);
@@ -1313,7 +1434,7 @@
     function n(g) { return '<button class="' + (cur === g ? 'on' : '') + '" data-a="tab" data-v="' + (lastIn[g.id] || g.k[0][0]) + '">' + g.t + (g.id === 'a' && flN ? ' <span style="background:#c0392b;color:#fff;border-radius:999px;padding:0 6px;font-size:11px">' + flN + '</span>' : '') + '</button>'; }
     var sub = cur && cur.k.length > 1 ? '<div class="subnav noprint">' + cur.k.map(function (x) { return '<button class="chip' + (tab === x[0] ? ' on' : '') + '" data-a="tab" data-v="' + x[0] + '">' + x[1] + (x[0] === 'fl' && flN ? ' (' + flN + ')' : '') + '</button>'; }).join('') + '</div>' : '';
     app.innerHTML = '<header class="brand"><img src="icon-192.png" alt=""><div><h1>معهد الهلالي</h1><span>' + TITLE + cloudHTML() + '</span></div><a class="back" href="index.html">الرئيسية</a></header>' +
-      '<nav>' + GROUPS.filter(function (g) { return g.id !== 'l' || isAdmin; }).map(n).join('') + '</nav>' + sub + (tab === 'st' ? '' : backupBanner()) + ph + v;
+      '<nav>' + GROUPS.filter(function (g) { return (g.id !== 'l' && g.id !== 'o') || isAdmin; }).map(n).join('') + '</nav>' + sub + (tab === 'st' ? '' : backupBanner()) + ph + v;
   }
 
   function reportHTML(s, all) {
@@ -1642,7 +1763,7 @@
     if (!t) return;
     var nt0 = document.getElementById('nt'); if (nt0) noteDraft = nt0.value;
     var im0 = document.getElementById('imp'); if (im0) impDraft = im0.value;
-    captureAnn(); captureWk(); smCapture(); hwCapture(); scCapture();
+    captureAnn(); captureWk(); smCapture(); hwCapture(); scCapture(); crCapture();
     var cr0 = document.getElementById('cr'), cs0 = curStudent();
     if (cr0 && cs0) certText = (cr0.value.trim() === certAuto(cs0).trim()) ? '' : cr0.value;
     var a = t.dataset.a, id = t.dataset.id;
@@ -1670,14 +1791,77 @@
     if (a === 'smpick') { var smi = document.getElementById('smf'); if (smi) smi.click(); return; }
     if (a === 'smup') { smUpload(); return; }
     if (a === 'smdel') { smDel(t.dataset.id); return; }
+    if (a === 'smvid') { smVideo(); return; }
     if (a === 'restore') { var rf = document.getElementById('rf'); if (rf) rf.click(); return; }
-    if (a === 'tab') { tab = t.dataset.v; if (tab === 'sm') smLoad(); }
+    if (a === 'tab') { tab = t.dataset.v; if (tab === 'sm') smLoad(); if (tab === 'cr') crLoad(); if (tab === 'sb') sbLoad(); }
     else if (a === 'smsubj') { smSubj = t.dataset.v; }
     else if (a === 'flwa') {
       var flx = flList().filter(function (z) { return z.s.id === id; })[0];
       if (!flx || !flx.s.phone) { alert('لا يوجد رقم لولي هذا الطالب.'); return; }
       window.open('https://wa.me/' + flx.s.phone + '?text=' + encodeURIComponent(flMsg(flx)), '_blank');
       flMark(id);
+    }
+    else if (a === 'cradd') {
+      var crt1 = crT.trim(), crp1 = crP.trim() === '' ? 0 : num(crP);
+      if (!crt1) { alert('اكتب اسم الدورة.'); return; }
+      if (crp1 === null || crp1 < 0) { alert('اكتب السعر بالأرقام (0 = مجانية).'); return; }
+      if (!fs || !FX) { alert('تأكد من الاتصال بالإنترنت.'); return; }
+      FX.setDoc(FX.doc(fs, 'courses', 'k' + Date.now().toString(36)), { t: crt1, d: crD.trim(), p: crp1, off: false, w: Date.now() }).then(function () {
+        crT = ''; crD = ''; crP = ''; crMsg = '✓ تمت إضافة الدورة.'; crLoad();
+      }).catch(function (e) { crMsg = crErr(e, 'cradd'); crRender(); });
+      return;
+    }
+    else if (a === 'crsel') { crSel = (crSel === id) ? '' : id; lsT = ''; lsU = ''; crMsg = ''; crLessons = null; if (crSel) crLessonsLoad(crSel); }
+    else if (a === 'crtog') {
+      var ctc = (crList || []).filter(function (x) { return x.id === id; })[0];
+      if (!ctc) return;
+      FX.updateDoc(FX.doc(fs, 'courses', id), { off: !ctc.off }).then(function () { crLoad(); }).catch(function (e) { crMsg = crErr(e, 'crtog'); crRender(); });
+      return;
+    }
+    else if (a === 'crdel') {
+      if (!isAdmin) { alert('هذا الإجراء للإدارة فقط.'); return; }
+      if (!confirm('حذف الدورة وكل دروسها نهائياً؟')) return;
+      FX.getDocs(FX.collection(fs, 'courses', id, 'lessons')).then(function (snap) {
+        var ps = []; snap.forEach(function (d) { ps.push(FX.deleteDoc(d.ref)); });
+        return Promise.all(ps);
+      }).then(function () { return FX.deleteDoc(FX.doc(fs, 'courses', id)); }).then(function () {
+        crSel = ''; crLessons = null; crMsg = '✓ تم حذف الدورة.'; crLoad();
+      }).catch(function (e) { crMsg = crErr(e, 'crdel'); crRender(); });
+      return;
+    }
+    else if (a === 'lsadd') {
+      var lst1 = lsT.trim(), lsu1 = lsU.trim();
+      if (!crSel) return;
+      if (!lst1) { alert('اكتب عنوان الدرس.'); return; }
+      if (!/^https:\/\/[^\s]+$/i.test(lsu1)) { alert('الصق رابطاً صحيحاً يبدأ بـ https://'); return; }
+      var lsord = (crLessons || []).reduce(function (m, x) { return Math.max(m, x.o || 0); }, 0) + 1;
+      FX.setDoc(FX.doc(fs, 'courses', crSel, 'lessons', 'l' + Date.now().toString(36)), { t: lst1, u: lsu1, o: lsord, w: Date.now() }).then(function () {
+        lsT = ''; lsU = ''; crMsg = '✓ تمت إضافة الدرس.'; crLessonsLoad(crSel);
+      }).catch(function (e) { crMsg = crErr(e, 'lsadd'); crRender(); });
+      return;
+    }
+    else if (a === 'lsdel') {
+      if (!crSel || !confirm('حذف هذا الدرس؟')) return;
+      FX.deleteDoc(FX.doc(fs, 'courses', crSel, 'lessons', id)).then(function () { crLessonsLoad(crSel); }).catch(function (e) { crMsg = crErr(e, 'lsdel'); crRender(); });
+      return;
+    }
+    else if (a === 'sbopen') { sbOpen = (sbOpen === id) ? '' : id; sbMsg = ''; if (!sbCourse && crList && crList.length) sbCourse = crList[0].id; }
+    else if (a === 'sbcourse') { sbCourse = t.dataset.v; }
+    else if (a === 'sbdur') { sbDur = parseInt(t.dataset.v, 10) || 30; }
+    else if (a === 'sbgrant') {
+      if (!sbCourse) { alert('اختر الدورة.'); return; }
+      var sbcur = (sbSubs[id] || {})[sbCourse] || 0, sbx = {};
+      sbx[sbCourse] = Math.max(sbcur, Date.now()) + sbDur * 86400000;
+      FX.setDoc(FX.doc(fs, 'subs', id), { c: sbx, u: Date.now() }, { merge: true }).then(function () {
+        sbMsg = '✓ تم تفعيل الدورة حتى ' + sbDate(sbx[sbCourse]) + '.'; sbOpen = ''; sbLoad();
+      }).catch(function (e) { sbMsg = crErr(e, 'sbgrant'); render(); });
+      return;
+    }
+    else if (a === 'sbcancel') {
+      if (!confirm('إلغاء اشتراك هذا الطالب بالدورة؟')) return;
+      var sbup = {}; sbup['c.' + t.dataset.cid] = FX.deleteField();
+      FX.updateDoc(FX.doc(fs, 'subs', id), sbup).then(function () { sbMsg = '✓ تم إلغاء الاشتراك.'; sbLoad(); }).catch(function (e) { sbMsg = crErr(e, 'sbcancel'); render(); });
+      return;
     }
     else if (a === 'scday') { scDay = parseInt(t.dataset.v, 10); }
     else if (a === 'scsubj') { scSubj = t.dataset.v; }
@@ -1914,6 +2098,8 @@
   });
   app.addEventListener('input', function (e) {
     if (e.target.id === 'smt') { smTitle = e.target.value; return; }
+    if (e.target.id === 'smu') { smUrl = e.target.value; return; }
+    if (e.target.id === 'crt' || e.target.id === 'crd' || e.target.id === 'crp' || e.target.id === 'lst' || e.target.id === 'lsu') { crCapture(); return; }
     if (e.target.id === 'hwt') { hwTitle = e.target.value; return; }
     if (e.target.id === 'hwd') { hwDate = e.target.value; return; }
     if (e.target.id !== 'sq') return;

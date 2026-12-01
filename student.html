@@ -90,7 +90,7 @@ button:active{transform:scale(.97)}
   function money(n) { return Math.round(n || 0).toString().replace(/\B(?=(\d{3})+(?!\d))/g, ',') + ' ل.س'; }
   function digitsOnly(s) { return String(s || '').replace(/[٠-٩]/g, function (c) { return c.charCodeAt(0) - 1632; }); }
 
-  function loginView() {
+  function stLoginView() {
     return '<div class="card"><div class="name">تسجيل دخول الطالب</div>' +
       '<div class="sub" style="margin-top:4px">أدخل الكود وكلمة السر اللذين أرسلتهما الإدارة.</div>' +
       '<input id="code" placeholder="الكود (مثال: t12)" autocapitalize="none" autocomplete="username">' +
@@ -182,8 +182,10 @@ button:active{transform:scale(.97)}
       return '<button class="pill' + (x === stSubj ? ' on' : '') + '" data-sj="' + esc(x) + '">' + ico(x) + esc(x) + '</button>';
     }).join('') + '</div>';
     stList.filter(function (f) { return f.s === stSubj; }).forEach(function (f) {
-      h += '<div class="card"><div class="row"><div><div class="name">' + esc(f.t) + '</div><div class="sub"><span dir="ltr">' + esc(new Date(f.w || 0).toISOString().slice(0, 10)) + '</span> · ' + fmtSize(f.sz || 0) + '</div></div>' +
-        '<button class="btn sm" data-dl="' + esc(f.id) + '"' + (stDl ? ' disabled' : '') + '>' + (stDl === f.id ? 'جارٍ التحميل...' : 'تحميل') + '</button></div></div>';
+      h += '<div class="card"><div class="row"><div><div class="name">' + esc(f.t) + '</div><div class="sub"><span dir="ltr">' + esc(new Date(f.w || 0).toISOString().slice(0, 10)) + '</span> · ' + (f.m === 'video/link' ? '🎬 فيديو' : fmtSize(f.sz || 0)) + '</div></div>' +
+        (f.m === 'video/link'
+          ? (/^https:\/\//i.test(f.x || '') ? '<a class="btn sm" href="' + esc(f.x) + '" target="_blank" rel="noopener" style="text-decoration:none;display:inline-block;text-align:center;color:#fff">▶ مشاهدة</a>' : '')
+          : '<button class="btn sm" data-dl="' + esc(f.id) + '"' + (stDl ? ' disabled' : '') + '>' + (stDl === f.id ? 'جارٍ التحميل...' : 'تحميل') + '</button>') + '</div></div>';
     });
     return h;
   }
@@ -331,8 +333,8 @@ button:active{transform:scale(.97)}
       var uc = data && tab !== 'nt' ? unreadCount() : 0;
       bb.style.display = uc ? 'block' : 'none'; bb.textContent = uc > 9 ? '9+' : uc;
     }
-    app.innerHTML = data ? mainView() : (AUTH.currentUser ? '<div class="empty">جارٍ تحميل بياناتك...</div>' : loginView());
-    hsub.textContent = data ? 'بوابة الطالب' : 'تسجيل الدخول';
+    app.innerHTML = OUT ? outView() : data ? mainView() : (AUTH.currentUser ? '<div class="empty">جارٍ تحميل بياناتك...</div>' : loginView());
+    hsub.textContent = OUT ? 'دورات المعهد' : data ? 'بوابة الطالب' : 'تسجيل الدخول';
   }
 
   function stopWatch() { if (unsub) { unsub(); unsub = null; } }
@@ -344,6 +346,101 @@ button:active{transform:scale(.97)}
       render();
     }, function (e) { console.log(e); err = 'تعذّر تحميل البيانات.'; data = null; render(); });
   }
+
+  // ==out== طلاب الدورات من خارج المعهد
+  var OUT = null, oMode = '', oCourses = null, oSubs = {}, oCid = '', oLessons = null, oMsg = '', oName = '', oPhone = '';
+  function oCap() { var a = document.getElementById('on'), b = document.getElementById('op'); if (a) oName = a.value; if (b) oPhone = b.value; }
+  function outFormView() {
+    var reg = oMode === 'reg';
+    return '<div class="card"><div class="name">' + (reg ? 'حساب جديد' : 'دخول الدورات') + '</div>' +
+      '<div class="sub" style="margin-top:4px">' + (reg ? 'سجّل مرة واحدة، وبعدها ادخل برقمك وكلمة سرك.' : 'ادخل برقم جوالك وكلمة السر التي اخترتها.') + '</div>' +
+      (reg ? '<input id="on" placeholder="الاسم الكامل" value="' + esc(oName) + '" autocomplete="name" style="direction:rtl;text-align:right">' : '') +
+      '<input id="op" inputmode="tel" placeholder="رقم الجوال (أرقام فقط)" value="' + esc(oPhone) + '" autocomplete="username">' +
+      '<input id="opw" type="password" placeholder="كلمة السر (6 خانات على الأقل)" autocomplete="' + (reg ? 'new-password' : 'current-password') + '">' +
+      '<div class="err">' + esc(err) + '</div>' +
+      '<button class="btn" id="ogo"' + (busy ? ' disabled' : '') + '>' + (busy ? 'جارٍ المعالجة...' : (reg ? 'إنشاء الحساب' : 'دخول')) + '</button>' +
+      '<button class="btn alt" id="oback">رجوع</button></div>';
+  }
+  function outEntryCard() {
+    return '<div class="card"><div class="name">طالب من خارج المعهد؟</div><div class="sub" style="margin-top:4px">تابع دورات معهد الهلالي عبر الإنترنت.</div>' +
+      '<div class="row" style="gap:8px;margin-top:10px"><button class="btn alt" id="oin" style="margin-top:0">دخول</button><button class="btn" id="oreg" style="margin-top:0">حساب جديد</button></div></div>';
+  }
+  function doOut() {
+    oCap();
+    var ph = digitsOnly(oPhone).replace(/\D/g, ''), pwe = document.getElementById('opw'), pw = digitsOnly(pwe ? pwe.value : '').trim(), reg = oMode === 'reg';
+    if (reg && !oName.trim()) { err = 'اكتب اسمك.'; render(); return; }
+    if (ph.length < 7 || ph.length > 15) { err = 'اكتب رقم جوال صحيح (أرقام فقط).'; render(); return; }
+    if (pw.length < 6) { err = 'كلمة السر 6 خانات على الأقل.'; render(); return; }
+    oPhone = ph; busy = true; err = ''; render();
+    var em = ph + '@out.alhilali.app';
+    var pr = reg ? MA.createUserWithEmailAndPassword(AUTH, em, pw) : MA.signInWithEmailAndPassword(AUTH, em, pw);
+    pr.then(function () { busy = false; }, function (e) {
+      busy = false;
+      var c = (e && e.code) || '';
+      err = c === 'auth/network-request-failed' ? 'لا يوجد اتصال بالإنترنت.' : c === 'auth/too-many-requests' ? 'محاولات كثيرة، انتظر قليلاً ثم أعد المحاولة.' :
+        c === 'auth/email-already-in-use' ? 'هذا الرقم مسجّل من قبل. اضغط رجوع ثم دخول.' : c === 'auth/weak-password' ? 'كلمة السر ضعيفة، اختر أطول.' :
+        c === 'auth/operation-not-allowed' ? 'التسجيل غير مفعّل حالياً. تواصل مع الإدارة.' : reg ? 'تعذّر إنشاء الحساب. أعد المحاولة.' : 'الرقم أو كلمة السر غير صحيحة.';
+      render();
+    });
+  }
+  function loadOut(ph) {
+    OUT = { phone: ph, name: '' }; oMode = ''; err = ''; oCourses = null; oSubs = {}; oCid = ''; oLessons = null; oMsg = '';
+    FSM.getDoc(FSM.doc(FS, 'outs', ph)).then(function (sn) {
+      if (sn.exists()) { OUT.name = sn.data().n || ''; return null; }
+      OUT.name = oName.trim();
+      return FSM.setDoc(FSM.doc(FS, 'outs', ph), { n: OUT.name, p: ph, w: Date.now() });
+    }).catch(function (e) { console.log('outs', e); }).then(function () {
+      return Promise.all([FSM.getDocs(FSM.collection(FS, 'courses')), FSM.getDoc(FSM.doc(FS, 'subs', ph))]);
+    }).then(function (r) {
+      var a = []; r[0].forEach(function (d) { var o = d.data(); o.id = d.id; if (!o.off) a.push(o); });
+      a.sort(function (x, y) { return (x.w || 0) - (y.w || 0); });
+      oCourses = a; oSubs = r[1].exists() ? (r[1].data().c || {}) : {}; render();
+    }).catch(function (e) { console.log(e); oCourses = []; oMsg = 'تعذّر تحميل الدورات. تأكد من الإنترنت ثم أعد فتح التطبيق.'; render(); });
+  }
+  function oAccess(c) { return !c.p || (oSubs[c.id] || 0) > Date.now(); }
+  function oDate(ms) { return new Date(ms).toISOString().slice(0, 10); }
+  function oOpen(cid) {
+    var c = (oCourses || []).filter(function (x) { return x.id === cid; })[0];
+    if (!c) return;
+    oCid = cid; oLessons = null; oMsg = ''; render();
+    if (!oAccess(c)) return;
+    FSM.getDocs(FSM.collection(FS, 'courses', cid, 'lessons')).then(function (snap) {
+      var a = []; snap.forEach(function (d) { var o = d.data(); o.id = d.id; a.push(o); });
+      a.sort(function (x, y) { return (x.o || 0) - (y.o || 0); });
+      if (oCid === cid) { oLessons = a; render(); }
+    }).catch(function (e) { console.log(e); if (oCid === cid) { oLessons = []; oMsg = 'تعذّر تحميل الدروس. تأكد من الإنترنت.'; render(); } });
+  }
+  function oListView() {
+    if (oCourses === null) return '<div class="empty">جارٍ تحميل الدورات...</div>';
+    if (!oCourses.length) return '<div class="empty">لا توجد دورات حالياً. ترقّب الدورات القادمة.</div>';
+    return oCourses.map(function (c) {
+      var ok = oAccess(c), live = c.p && (oSubs[c.id] || 0) > Date.now();
+      var st = !c.p ? 'مجانية' : live ? 'مفعّلة حتى ' + oDate(oSubs[c.id]) : 'غير مشترك';
+      return '<div class="card"><div class="row" style="gap:8px"><div><div class="name">' + esc(c.t) + '</div><div class="sub" style="line-height:1.7">' + esc(c.d || '') + '</div></div>' +
+        '<span class="due' + (ok ? '' : ' soon') + '">' + esc(st) + '</span></div>' +
+        '<div class="row" style="margin-top:10px"><b>' + (c.p ? money(c.p) : 'مجانية') + '</b><button class="btn sm" data-oc="' + esc(c.id) + '">' + (ok ? 'فتح الدورة' : 'التفاصيل') + '</button></div></div>';
+    }).join('');
+  }
+  function oCourseView() {
+    var c = (oCourses || []).filter(function (x) { return x.id === oCid; })[0];
+    if (!c) { oCid = ''; return oListView(); }
+    var h = '<button class="btn alt" id="oclose" style="margin:0 0 10px">→ رجوع للدورات</button><div class="card"><div class="name">' + esc(c.t) + '</div><div class="sub" style="line-height:1.8;margin-top:4px">' + esc(c.d || '') + '</div></div>';
+    if (!oAccess(c)) return h + '<div class="card"><div class="name">الاشتراك في الدورة</div><div class="sub" style="margin-top:6px;line-height:1.9">سعر الدورة: <b>' + money(c.p) + '</b><br>الاشتراك عبر شام كاش سيتوفر قريباً داخل التطبيق. للاشتراك الآن تواصل مع إدارة المعهد، وبعد التأكد من الدفع تُفتح لك الدورة.</div></div>';
+    if (oLessons === null) return h + '<div class="empty">جارٍ تحميل الدروس...</div>';
+    if (!oLessons.length) return h + '<div class="empty">لا توجد دروس في هذه الدورة بعد</div>';
+    return h + oLessons.map(function (x, i) {
+      return '<div class="card"><div class="row" style="gap:8px"><div class="name">' + (i + 1) + '. ' + esc(x.t) + '</div>' +
+        (/^https:\/\//i.test(x.u || '') ? '<a class="btn sm" href="' + esc(x.u) + '" target="_blank" rel="noopener" style="text-decoration:none;display:inline-block;text-align:center;color:#fff">▶ مشاهدة</a>' : '') + '</div></div>';
+    }).join('');
+  }
+  function outView() {
+    var h = '<div class="card hello"><div class="name">أهلاً ' + esc(OUT.name || '') + '</div><div class="sub" style="margin-top:4px">دورات معهد الهلالي</div></div>';
+    if (oMsg) h += '<div class="card"><div class="sub" style="line-height:1.8">' + esc(oMsg) + '</div></div>';
+    return h + (oCid ? oCourseView() : oListView()) + '<button class="btn alt" id="out">تسجيل الخروج</button>';
+  }
+  // ==/out==
+
+  function loginView() { return oMode ? outFormView() : stLoginView() + outEntryCard(); }
 
   function doLogin() {
     var code = digitsOnly(document.getElementById('code').value).trim().toLowerCase().replace(/\s+/g, '');
@@ -361,6 +458,11 @@ button:active{transform:scale(.97)}
   app.addEventListener('click', function (ev) {
     var t = ev.target.closest('button'); if (!t) return;
     if (t.id === 'go') doLogin();
+    else if (t.id === 'oin' || t.id === 'oreg') { oMode = t.id === 'oreg' ? 'reg' : 'in'; err = ''; render(); }
+    else if (t.id === 'oback') { oCap(); oMode = ''; err = ''; render(); }
+    else if (t.id === 'ogo') doOut();
+    else if (t.id === 'oclose') { oCid = ''; oLessons = null; render(); }
+    else if (t.dataset.oc) { oOpen(t.dataset.oc); }
     else if (t.id === 'out') { stopWatch(); data = null; tab = 'at'; fresh = {}; stList = null; stSubj = ''; stMsg = ''; stDl = ''; MA.signOut(AUTH); }
     else if (t.dataset.dl) { stDownload(t.dataset.dl); }
     else if (t.dataset.sj) { stSubj = t.dataset.sj; stMsg = ''; render(); }
@@ -368,7 +470,7 @@ button:active{transform:scale(.97)}
   });
   document.getElementById('bell').addEventListener('click', function () { if (!data) return; tab = 'nt'; render(); window.scrollTo(0, 0); });
   app.addEventListener('change', function (ev) { if (ev.target.id === 'mon') { month = ev.target.value; render(); } });
-  app.addEventListener('keydown', function (ev) { if (ev.key === 'Enter' && ev.target.id === 'pw') doLogin(); });
+  app.addEventListener('keydown', function (ev) { if (ev.key === 'Enter' && ev.target.id === 'pw') doLogin(); if (ev.key === 'Enter' && ev.target.id === 'opw') doOut(); });
 
   var base = 'https://www.gstatic.com/firebasejs/' + FB_VER + '/';
   fetch('firebase-config.json', { cache: 'no-store' })
@@ -379,9 +481,10 @@ button:active{transform:scale(.97)}
         FSM = m[1]; MA = m[2]; AUTH = MA.getAuth(a);
         try { FS = FSM.initializeFirestore(a, { localCache: FSM.persistentLocalCache({ tabManager: FSM.persistentMultipleTabManager() }) }); } catch (e) { FS = FSM.getFirestore(a); }
         MA.onAuthStateChanged(AUTH, function (u) {
-          if (!u) { stopWatch(); data = null; render(); return; }
+          if (!u) { stopWatch(); data = null; OUT = null; oMode = ''; oCid = ''; oName = ''; oPhone = ''; oCourses = null; oSubs = {}; oLessons = null; render(); return; }
           var em = String(u.email || '').toLowerCase();
           if (STAFF.indexOf(em) >= 0) { err = 'هذا التطبيق للطلاب فقط. استخدم تطبيق الإدارة.'; MA.signOut(AUTH); return; }
+          if (/@out\.alhilali\.app$/.test(em)) { stopWatch(); data = null; loadOut(em.split('@')[0]); render(); return; }
           watch(em.split('@')[0]);
           render();
         });
