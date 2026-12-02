@@ -1488,6 +1488,71 @@
     }).join('');
   }
 
+  // ===== الإحصائيات وقائمة التجديد =====
+  var anLoaded = false, anMsg = '';
+  function waNum(p) {
+    var d = String(p || '').replace(/\D/g, '');
+    if (d.indexOf('00') === 0) d = d.slice(2);
+    if (d.charAt(0) === '0') d = '963' + d.slice(1);
+    return d;
+  }
+  function anLoad() {
+    if (!fs || !FX) return;
+    function safe(p) { return p.catch(function (e) { console.log('an', e); return null; }); }
+    Promise.all([safe(FX.getDocs(FX.collection(fs, 'courses'))), safe(FX.getDocs(FX.collection(fs, 'outs'))), safe(FX.getDocs(FX.collection(fs, 'subs'))), safe(FX.getDocs(FX.collection(fs, 'reqs')))]).then(function (r) {
+      function arr(sn) { var a = []; if (sn) sn.forEach(function (d) { var o = d.data(); o.id = d.id; a.push(o); }); return a; }
+      anMsg = (r[0] && r[1] && r[2] && r[3]) ? '' : 'تعذّر تحميل بعض البيانات. تأكد من الإنترنت وقواعد Firebase.';
+      crList = arr(r[0]); sbList = arr(r[1]); rqList = arr(r[3]);
+      var m = {}; if (r[2]) r[2].forEach(function (d) { m[d.id] = d.data().c || {}; });
+      sbSubs = m; anLoaded = true; render();
+    });
+  }
+  function anView() {
+    if (!isAdmin) return '<div class="empty">صفحة الدورات متاحة للإدارة فقط.</div>';
+    if (!anLoaded) return '<div class="empty">جارٍ تحميل الإحصائيات...</div>';
+    var now = Date.now(), DAY = 86400000, byId = {}, nm = {}, per = {}, rows = [], active = 0, rev = 0;
+    crList.forEach(function (c) { byId[c.id] = c; per[c.id] = { act: 0, acc: 0, rev: 0 }; });
+    sbList.forEach(function (s) { nm[s.id] = s; });
+    Object.keys(sbSubs).forEach(function (ph) {
+      var c = sbSubs[ph] || {};
+      Object.keys(c).forEach(function (cid) {
+        if (!byId[cid]) return;
+        if (c[cid] > now) { active++; per[cid].act++; }
+        rows.push({ ph: ph, cid: cid, u: c[cid] });
+      });
+    });
+    rqList.forEach(function (r) { if (r.st === 'ok') { rev += r.p || 0; if (per[r.cid]) { per[r.cid].acc++; per[r.cid].rev += r.p || 0; } } });
+    var nn = rqList.filter(function (r) { return r.st === 'new'; }).length, lvc = {};
+    sbList.forEach(function (s) { var k = s.lv || 'بدون قسم'; lvc[k] = (lvc[k] || 0) + 1; });
+    function line(a, b) { return '<div class="row" style="margin-top:8px"><div class="sub">' + a + '</div><b>' + b + '</b></div>'; }
+    var h = (anMsg ? '<div class="card"><div class="sub" style="color:#b03a2e;line-height:1.8">' + esc(anMsg) + '</div></div>' : '') +
+      '<div class="card"><div class="name">ملخص المنصة</div>' +
+      line('👥 طلاب مسجّلون', sbList.length + (sbList.length ? ' <span class="sub">(' + Object.keys(lvc).map(function (k) { return esc(k) + ': ' + lvc[k]; }).join(' · ') + ')</span>' : '')) +
+      line('✅ اشتراكات فعّالة', active) + line('⏳ طلبات تنتظر المراجعة', nn) +
+      line('💰 مجموع الطلبات المقبولة', moneyH(rev)) +
+      '<div class="sub" style="margin-top:6px;line-height:1.8">المبلغ تقديري: مجموع أسعار الدورات وقت قبول كل طلب.</div></div>';
+    h += '<div class="card"><div class="name">الدورات</div>' + (crList.length ? crList.map(function (c) {
+      var p = per[c.id];
+      return '<div style="margin-top:10px;padding-top:8px;border-top:1px dashed rgba(128,128,128,.4)"><b>' + esc(c.t) + '</b><div class="sub" style="line-height:1.8">' + esc((c.lv || '') + (c.s ? ' · ' + c.s : '') + (c.m ? ' · ' + c.m : '')) + '<br>فعّال: ' + p.act + ' · طلبات مقبولة: ' + p.acc + ' · ' + moneyH(p.rev) + '</div></div>';
+    }).join('') : '<div class="sub" style="margin-top:6px">لا توجد دورات.</div>') + '</div>';
+    var tm = {};
+    crList.forEach(function (c) { var k = c.m || 'بدون أستاذ'; tm[k] = tm[k] || { acc: 0, rev: 0 }; tm[k].acc += per[c.id].acc; tm[k].rev += per[c.id].rev; });
+    h += '<div class="card"><div class="name">حسب الأستاذ</div>' + (Object.keys(tm).length ? Object.keys(tm).map(function (k) {
+      return line(esc(k) + ' <span class="sub">(' + tm[k].acc + ' طلب)</span>', moneyH(tm[k].rev));
+    }).join('') : '<div class="sub" style="margin-top:6px">لا توجد بيانات.</div>') + '</div>';
+    function rowHtml(x) {
+      var s = nm[x.ph] || {}, co = byId[x.cid], who = s.n || x.ph, left = Math.ceil((x.u - now) / DAY);
+      var msg = 'السلام عليكم ' + who + '، اشتراكك في دورة «' + co.t + '» ' + (x.u > now ? 'ينتهي بتاريخ ' : 'انتهى بتاريخ ') + sbDate(x.u) + '. هل ترغب بالتجديد؟';
+      return '<div class="row" style="margin-top:8px;gap:8px"><div class="sub" style="flex:1;line-height:1.7"><b>' + esc(who) + '</b><br>' + esc(co.t) + ' · ' + sbDate(x.u) + (x.u > now ? ' (بعد ' + left + ' يوم)' : '') + '</div>' +
+        '<a class="btn x" href="https://wa.me/' + waNum(x.ph) + '?text=' + encodeURIComponent(msg) + '" target="_blank" rel="noopener" style="text-decoration:none">💬 واتساب</a></div>';
+    }
+    var soon = rows.filter(function (x) { return x.u > now && x.u <= now + 7 * DAY; }).sort(function (a, b) { return a.u - b.u; });
+    var gone = rows.filter(function (x) { return x.u <= now && x.u > now - 30 * DAY; }).sort(function (a, b) { return b.u - a.u; });
+    h += '<div class="card"><div class="name">⏰ تنتهي خلال 7 أيام (' + soon.length + ')</div>' + (soon.length ? soon.map(rowHtml).join('') : '<div class="sub" style="margin-top:6px">لا يوجد.</div>') + '</div>';
+    h += '<div class="card"><div class="name">انتهت آخر 30 يوماً (' + gone.length + ')</div>' + (gone.length ? gone.map(rowHtml).join('') : '<div class="sub" style="margin-top:6px">لا يوجد.</div>') + '</div>';
+    return h;
+  }
+
   function grpOk(g) {
     if (COURSES) return isAdmin && (g.id === 'o' || g.id === 'l');
     return g.id !== 'o' && (g.id !== 'l' || isAdmin);
@@ -1498,14 +1563,14 @@
     { id: 'm', t: 'الدراسة', k: [['mk', 'العلامات'], ['sm', 'المذاكرة'], ['sc', 'جدول الحصص']] },
     { id: 'f', t: 'الأقساط', k: [['fe', 'الأقساط']] },
     { id: 'n', t: 'الإعلانات', k: [['an', 'الإعلانات'], ['hw', 'واجبات وامتحانات']] },
-    { id: 'o', t: 'الدورات', k: [['cr', 'الدورات'], ['sb', 'المشتركون'], ['rq', 'طلبات الاشتراك']] },
+    { id: 'o', t: 'الدورات', k: [['cr', 'الدورات'], ['sb', 'المشتركون'], ['rq', 'طلبات الاشتراك'], ['stt', 'الإحصائيات']] },
     { id: 'l', t: 'السجل', k: [['lg', 'سجل التعديلات']] }
   ];
   var lastIn = {};
 
   function render() {
     if (authState !== 'in') { app.innerHTML = authView(); return; }
-    var v = tab === 'st' ? studentsView() : tab === 'at' ? attView() : tab === 'rp' ? repView() : tab === 'mk' ? marksView() : tab === 'fe' ? feesView() : tab === 'an' ? annView() : tab === 'wk' ? wkView() : tab === 'mp' ? mpView() : tab === 'pt' ? portalView() : tab === 'sm' ? smView() : tab === 'hw' ? hwView() : tab === 'fl' ? flView() : tab === 'sc' ? scView() : tab === 'lg' ? lgView() : tab === 'cr' ? crView() : tab === 'sb' ? sbView() : tab === 'rq' ? rqView() : stuView();
+    var v = tab === 'st' ? studentsView() : tab === 'at' ? attView() : tab === 'rp' ? repView() : tab === 'mk' ? marksView() : tab === 'fe' ? feesView() : tab === 'an' ? annView() : tab === 'wk' ? wkView() : tab === 'mp' ? mpView() : tab === 'pt' ? portalView() : tab === 'sm' ? smView() : tab === 'hw' ? hwView() : tab === 'fl' ? flView() : tab === 'sc' ? scView() : tab === 'lg' ? lgView() : tab === 'cr' ? crView() : tab === 'sb' ? sbView() : tab === 'rq' ? rqView() : tab === 'stt' ? anView() : stuView();
     var ph = '';
     if (tab === 'rp') ph = printHead('تقرير الصف الشهري');
     else if (tab === 'sr' && curStudent()) ph = printHead('تقرير الطالب: ' + curStudent().name, false, stuAll ? 'كل المدة' : 'الشهر: ' + month);
@@ -1876,7 +1941,7 @@
     if (a === 'smdel') { smDel(t.dataset.id); return; }
     if (a === 'smvid') { smVideo(); return; }
     if (a === 'restore') { var rf = document.getElementById('rf'); if (rf) rf.click(); return; }
-    if (a === 'tab') { tab = t.dataset.v; if (tab === 'sm') smLoad(); if (tab === 'cr') crLoad(); if (tab === 'sb') sbLoad(); if (tab === 'rq') rqLoad(); }
+    if (a === 'tab') { tab = t.dataset.v; if (tab === 'sm') smLoad(); if (tab === 'cr') crLoad(); if (tab === 'sb') sbLoad(); if (tab === 'rq') rqLoad(); if (tab === 'stt') anLoad(); }
     else if (a === 'smsubj') { smSubj = t.dataset.v; }
     else if (a === 'flwa') {
       var flx = flList().filter(function (z) { return z.s.id === id; })[0];
