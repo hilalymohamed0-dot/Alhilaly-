@@ -85,6 +85,7 @@ button:active{transform:scale(.97)}
 <script>
 (function () {
   try { if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(function () {}); } catch (e) {}
+  var PLATFORM = false;
   var FB_VER = '10.12.2';
   var STAFF = ['admin@alhilali.app', 'teacher1@alhilali.app'];
   var app = document.getElementById('app'), hsub = document.getElementById('hsub');
@@ -340,7 +341,7 @@ button:active{transform:scale(.97)}
       bb.style.display = uc ? 'block' : 'none'; bb.textContent = uc > 9 ? '9+' : uc;
     }
     app.innerHTML = OUT ? outView() : data ? mainView() : (AUTH.currentUser ? '<div class="empty">جارٍ تحميل بياناتك...</div>' : loginView());
-    hsub.textContent = OUT ? 'دورات المعهد' : data ? 'بوابة الطالب' : 'تسجيل الدخول';
+    hsub.textContent = OUT ? (PLATFORM ? 'دوراتي' : 'دورات المعهد') : data ? 'بوابة الطالب' : 'تسجيل الدخول';
   }
 
   function stopWatch() { if (unsub) { unsub(); unsub = null; } }
@@ -439,7 +440,7 @@ button:active{transform:scale(.97)}
       '<button class="btn alt" id="oback">رجوع</button></div>';
   }
   function outEntryCard() {
-    return '<div class="card"><div class="name">طالب من خارج المعهد؟</div><div class="sub" style="margin-top:4px">تابع دورات معهد الهلالي عبر الإنترنت.</div>' +
+    return '<div class="card"><div class="name">' + (PLATFORM ? 'أهلاً بك في منصة الهلالي' : 'طالب من خارج المعهد؟') + '</div><div class="sub" style="margin-top:4px;line-height:1.8">' + (PLATFORM ? 'دورات تعليمية للتاسع والبكالوريا، تابعها من أي مكان.' : 'تابع دورات معهد الهلالي عبر الإنترنت.') + '</div>' +
       '<div class="row" style="gap:8px;margin-top:10px"><button class="btn alt" id="oin" style="margin-top:0">دخول</button><button class="btn" id="oreg" style="margin-top:0">حساب جديد</button></div></div>';
   }
   function doOut() {
@@ -567,7 +568,7 @@ button:active{transform:scale(.97)}
   }
   // ==/out==
 
-  function loginView() { return oMode ? outFormView() : stLoginView() + outEntryCard(); }
+  function loginView() { return oMode ? outFormView() : PLATFORM ? outEntryCard() : stLoginView(); }
 
   function doLogin() {
     var code = digitsOnly(document.getElementById('code').value).trim().toLowerCase().replace(/\s+/g, '');
