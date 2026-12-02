@@ -1348,7 +1348,7 @@
     if (crLessons === null) h += '<div class="sub">جارٍ تحميل الدروس...</div>';
     else if (!crLessons.length) h += '<div class="sub">لا توجد دروس بعد.</div>';
     else h += crLessons.map(function (x, i) {
-      return '<div class="row" style="margin-top:6px;gap:8px"><div class="sub" style="flex:1;line-height:1.7">' + (i + 1) + '. <b>' + esc(x.t) + '</b></div><button class="btn x" data-a="lsdel" data-id="' + esc(x.id) + '">حذف</button></div>';
+      return '<div class="row" style="margin-top:6px;gap:8px"><div class="sub" style="flex:1;line-height:1.7">' + (i + 1) + '. <b>' + esc(x.t) + '</b>' + (x.pv ? ' <span class="sub">🎁 معاينة مجانية</span>' : '') + '</div><button class="btn x" data-a="lspv" data-id="' + esc(x.id) + '">' + (x.pv ? 'إلغاء المعاينة' : 'معاينة مجانية') + '</button><button class="btn x" data-a="lsdel" data-id="' + esc(x.id) + '">حذف</button></div>';
     }).join('');
     h += '<input id="lst" placeholder="عنوان الدرس" value="' + esc(lsT) + '" style="margin-top:8px">' +
       '<input id="lsu" dir="ltr" placeholder="https://youtu.be/..." value="' + esc(lsU) + '" style="margin-top:8px;text-align:left">' +
@@ -1429,8 +1429,8 @@
   }
 
   // ===== طلبات الاشتراك (شام كاش) =====
-  var rqList = null, rqMsg = '', rqBig = '', pyImg = '', pyNote = '', pyCfg = null;
-  function rqCapture() { var n = document.getElementById('pyn'); if (n) pyNote = n.value; }
+  var rqList = null, rqMsg = '', rqBig = '', pyImg = '', pyNote = '', pyWa = '', pyCfg = null;
+  function rqCapture() { var n = document.getElementById('pyn'), w = document.getElementById('pyw'); if (n) pyNote = n.value; if (w) pyWa = w.value; }
   function payImg(file, max, q) {
     return new Promise(function (res, rej) {
       var url = URL.createObjectURL(file), im = new Image();
@@ -1456,6 +1456,7 @@
       rqList = a; sbSubs = m;
       pyCfg = (r[2] && r[2].exists()) ? r[2].data() : null;
       if (!pyNote && pyCfg) pyNote = pyCfg.note || '';
+      if (!pyWa && pyCfg) pyWa = pyCfg.wa || '';
       render();
     });
   }
@@ -1465,6 +1466,7 @@
     var h = '<div class="card"><div class="name">إعدادات الدفع (شام كاش)</div>' +
       (cur ? '<img src="' + cur + '" style="display:block;max-width:220px;width:100%;margin:10px auto;border-radius:10px">' : '<div class="sub" style="margin-top:6px">لم تُضف صورة الباركود بعد.</div>') +
       '<label class="btn alt" style="display:block;text-align:center;margin-top:8px">اختيار صورة الباركود<input type="file" id="pyf" accept="image/*" style="display:none"></label>' +
+      '<input id="pyw" dir="ltr" inputmode="tel" placeholder="رقم واتساب الإدارة مع رمز الدولة (مثال: 963912345678)" value="' + esc(pyWa) + '" style="margin-top:8px;text-align:left">' +
       '<input id="pyn" placeholder="ملاحظة تظهر للطالب (مثال: ادفع المبلغ ثم أرسل رقم العملية)" value="' + esc(pyNote) + '" style="margin-top:8px">' +
       '<button class="btn" data-a="pysave" style="margin-top:8px;width:100%">حفظ الإعدادات</button>' +
       (rqMsg ? '<div class="sub" style="margin-top:6px;color:#1a6f6f;line-height:1.8">' + esc(rqMsg) + '</div>' : '') + '</div>';
@@ -1923,6 +1925,14 @@
       }).catch(function (e) { crMsg = crErr(e, 'lsadd'); crRender(); });
       return;
     }
+    else if (a === 'lspv') {
+      var lsx = (crLessons || []).filter(function (x) { return x.id === id; })[0];
+      if (!crSel || !lsx) return;
+      FX.updateDoc(FX.doc(fs, 'courses', crSel, 'lessons', id), { pv: !lsx.pv }).then(function () {
+        crMsg = lsx.pv ? '✓ أُلغيت المعاينة المجانية للدرس.' : '✓ صار الدرس معاينة مجانية لكل الطلاب.'; crLessonsLoad(crSel);
+      }).catch(function (e) { crMsg = crErr(e, 'lspv'); crRender(); });
+      return;
+    }
     else if (a === 'lsdel') {
       if (!crSel || !confirm('حذف هذا الدرس؟')) return;
       FX.deleteDoc(FX.doc(fs, 'courses', crSel, 'lessons', id)).then(function () { crLessonsLoad(crSel); }).catch(function (e) { crMsg = crErr(e, 'lsdel'); crRender(); });
@@ -1950,7 +1960,7 @@
     else if (a === 'rqbig') { rqBig = (rqBig === id) ? '' : id; }
     else if (a === 'pysave') {
       if (!fs || !FX) { alert('تأكد من الاتصال بالإنترنت.'); return; }
-      var pyo = { note: pyNote.trim(), img: pyImg || (pyCfg && pyCfg.img) || '', w: Date.now() };
+      var pyo = { note: pyNote.trim(), wa: String(pyWa).replace(/\D/g, ''), img: pyImg || (pyCfg && pyCfg.img) || '', w: Date.now() };
       FX.setDoc(FX.doc(fs, 'cfg', 'pay'), pyo).then(function () { pyImg = ''; rqMsg = '✓ تم حفظ إعدادات الدفع.'; rqLoad(); }).catch(function (e) { rqMsg = crErr(e, 'pysave'); render(); });
       return;
     }
@@ -2235,7 +2245,7 @@
   app.addEventListener('input', function (e) {
     if (e.target.id === 'smt') { smTitle = e.target.value; return; }
     if (e.target.id === 'smu') { smUrl = e.target.value; return; }
-    if (e.target.id === 'pyn') { rqCapture(); return; }
+    if (e.target.id === 'pyn' || e.target.id === 'pyw') { rqCapture(); return; }
     if (e.target.id === 'crs' || e.target.id === 'crm' || e.target.id === 'crt' || e.target.id === 'crd' || e.target.id === 'crp' || e.target.id === 'lst' || e.target.id === 'lsu') { crCapture(); return; }
     if (e.target.id === 'hwt') { hwTitle = e.target.value; return; }
     if (e.target.id === 'hwd') { hwDate = e.target.value; return; }
