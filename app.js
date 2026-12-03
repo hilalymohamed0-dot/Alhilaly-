@@ -1412,7 +1412,7 @@
     return h + sbList.map(function (s) {
       var mine = sbSubs[s.id] || {}, act = Object.keys(mine).map(function (cid) {
         var c = cs.filter(function (x) { return x.id === cid; })[0], live = mine[cid] > Date.now();
-        return '<div class="row" style="margin-top:6px;gap:8px"><div class="sub" style="flex:1;line-height:1.7">' + (live ? '✅ ' : '⌛ ') + esc(c ? c.t : cid) + ' · <span dir="ltr">' + sbDate(mine[cid]) + '</span></div>' +
+        return '<div class="row" style="margin-top:6px;gap:8px"><div class="sub" style="flex:1;line-height:1.7">' + (live ? '✅ ' : '⌛ ') + esc(c ? c.t : pkName(cid)) + ' · <span dir="ltr">' + sbDate(mine[cid]) + '</span></div>' +
           '<button class="btn x" data-a="sbcancel" data-id="' + esc(s.id) + '" data-cid="' + esc(cid) + '">إلغاء</button></div>';
       }).join('');
       var panel = '';
@@ -1485,6 +1485,69 @@
         (r.img ? '<button class="btn x" data-a="rqbig" data-id="' + esc(r.id) + '" style="margin-top:6px">' + (big ? 'إخفاء الإيصال' : 'عرض الإيصال') + '</button>' + (big ? '<img src="' + r.img + '" style="display:block;width:100%;margin-top:8px;border-radius:10px">' : '') : '') +
         (r.st === 'new' ? '<div class="row" style="margin-top:8px;gap:8px"><button class="btn" data-a="rqok" data-id="' + esc(r.id) + '" style="flex:1">قبول وتفعيل</button><button class="btn x" data-a="rqno" data-id="' + esc(r.id) + '" style="flex:1">رفض</button></div><button class="btn x" data-a="rqshort" data-id="' + esc(r.id) + '" style="margin-top:8px;width:100%">رفض مباشر: المبلغ ناقص</button>'
           : '<button class="btn x" data-a="rqdel" data-id="' + esc(r.id) + '" style="margin-top:8px">حذف الطلب</button>') + '</div>';
+    }).join('');
+  }
+
+  // ===== الباقات والملازم (منصة الهلالي) =====
+  var pkList = null, pkMsg = '', pkT = '', pkD = '', pkP = '', pkSel = {};
+  var ntList = null, ntMsg = '', ntT = '', ntM = '', ntU = '';
+  function pkName(id) { var p = (pkList || []).filter(function (x) { return x.id === id; })[0]; return p ? 'باقة: ' + p.t : id; }
+  function pkCap() {
+    var a = document.getElementById('pkt'), b = document.getElementById('pkd'), c = document.getElementById('pkp');
+    if (a) pkT = a.value; if (b) pkD = b.value; if (c) pkP = c.value;
+    var d = document.getElementById('ntt'), e = document.getElementById('ntm'), f = document.getElementById('ntu');
+    if (d) ntT = d.value; if (e) ntM = e.value; if (f) ntU = f.value;
+  }
+  function pkLoad() {
+    if (!fs || !FX) return;
+    FX.getDocs(FX.collection(fs, 'packs')).then(function (snap) {
+      var a = []; snap.forEach(function (d) { var o = d.data(); o.id = d.id; a.push(o); });
+      a.sort(function (x, y) { return (x.w || 0) - (y.w || 0); });
+      pkList = a; render();
+    }).catch(function (e) { if (pkList === null) pkList = []; pkMsg = crErr(e, 'packs'); render(); });
+  }
+  function ntLoad() {
+    if (!fs || !FX) return;
+    FX.getDocs(FX.collection(fs, 'notes')).then(function (snap) {
+      var a = []; snap.forEach(function (d) { var o = d.data(); o.id = d.id; a.push(o); });
+      a.sort(function (x, y) { return (x.w || 0) - (y.w || 0); });
+      ntList = a; render();
+    }).catch(function (e) { if (ntList === null) ntList = []; ntMsg = crErr(e, 'notes'); render(); });
+  }
+  function pkView() {
+    if (!isAdmin) return '<div class="empty">صفحة الباقات متاحة للإدارة فقط.</div>';
+    var cs = crList || [], sum = 0, n = 0;
+    cs.forEach(function (c) { if (pkSel[c.id]) { sum += c.p || 0; n++; } });
+    var h = '<div class="card"><div class="name">إضافة باقة جديدة</div>' +
+      '<input id="pkt" placeholder="اسم الباقة (مثال: الباقة الشاملة بكالوريا علمي)" value="' + esc(pkT) + '" style="margin-top:8px">' +
+      '<input id="pkd" placeholder="وصف قصير (اختياري)" value="' + esc(pkD) + '" style="margin-top:8px">' +
+      '<input id="pkp" inputmode="numeric" placeholder="سعر الباقة بالليرة السورية الجديدة" value="' + esc(pkP) + '" style="margin-top:8px">' +
+      '<div class="sub" style="margin-top:8px">الدورات التي تشملها الباقة (اضغط للاختيار)</div><div class="chips">' +
+      (cs.length ? cs.map(function (c) { return '<button class="chip' + (pkSel[c.id] ? ' on' : '') + '" data-a="pksel" data-v="' + esc(c.id) + '">' + esc(c.t) + '</button>'; }).join('') : '<span class="sub">أضف دورات أولاً من تبويب الدورات.</span>') + '</div>' +
+      (n ? '<div class="sub" style="margin-top:6px">' + n + ' دورات، مجموع أسعارها ' + moneyH(sum) + '</div>' : '') +
+      '<button class="btn" data-a="pkadd" style="margin-top:8px;width:100%">إضافة الباقة</button>' +
+      (pkMsg ? '<div class="sub" style="margin-top:6px;color:#1a6f6f">' + esc(pkMsg) + '</div>' : '') + '</div>';
+    if (pkList === null) return h + '<div class="empty">جارٍ التحميل...</div>';
+    if (!pkList.length) return h + '<div class="empty">لا توجد باقات بعد</div>';
+    return h + pkList.map(function (p) {
+      var names = (p.cids || []).map(function (id) { var c = cs.filter(function (x) { return x.id === id; })[0]; return c ? c.t : ''; }).filter(Boolean).join('، ');
+      return '<div class="card"><div class="row" style="gap:8px"><div style="flex:1"><div class="name">' + esc(p.t) + '</div><div class="sub" style="line-height:1.7">' + esc(p.d || '') + '<br>' + esc(names || 'بدون دورات') + '<br>' + moneyH(p.p || 0) + '</div></div>' +
+        '<button class="btn x" data-a="pkdel" data-id="' + esc(p.id) + '">حذف</button></div></div>';
+    }).join('');
+  }
+  function ntView() {
+    if (!isAdmin) return '<div class="empty">صفحة الملازم متاحة للإدارة فقط.</div>';
+    var h = '<div class="card"><div class="name">إضافة ملزمة جديدة</div>' +
+      '<input id="ntt" placeholder="اسم الملزمة" value="' + esc(ntT) + '" style="margin-top:8px">' +
+      '<input id="ntm" placeholder="اسم الأستاذ" value="' + esc(ntM) + '" style="margin-top:8px">' +
+      '<input id="ntu" dir="ltr" placeholder="رابط الملف (يبدأ بـ https)" value="' + esc(ntU) + '" style="margin-top:8px;text-align:left">' +
+      '<button class="btn" data-a="ntadd" style="margin-top:8px;width:100%">إضافة الملزمة</button>' +
+      (ntMsg ? '<div class="sub" style="margin-top:6px;color:#1a6f6f">' + esc(ntMsg) + '</div>' : '') + '</div>';
+    if (ntList === null) return h + '<div class="empty">جارٍ التحميل...</div>';
+    if (!ntList.length) return h + '<div class="empty">لا توجد ملازم بعد</div>';
+    return h + ntList.map(function (n) {
+      return '<div class="card"><div class="row" style="gap:8px"><div style="flex:1"><div class="name">' + esc(n.t) + '</div><div class="sub">' + esc(n.m || '') + '</div></div>' +
+        '<button class="btn x" data-a="ntdel" data-id="' + esc(n.id) + '">حذف</button></div></div>';
     }).join('');
   }
 
@@ -1563,14 +1626,14 @@
     { id: 'm', t: 'الدراسة', k: [['mk', 'العلامات'], ['sm', 'المذاكرة'], ['sc', 'جدول الحصص']] },
     { id: 'f', t: 'الأقساط', k: [['fe', 'الأقساط']] },
     { id: 'n', t: 'الإعلانات', k: [['an', 'الإعلانات'], ['hw', 'واجبات وامتحانات']] },
-    { id: 'o', t: 'الدورات', k: [['cr', 'الدورات'], ['sb', 'المشتركون'], ['rq', 'طلبات الاشتراك'], ['stt', 'الإحصائيات']] },
+    { id: 'o', t: 'الدورات', k: [['cr', 'الدورات'], ['sb', 'المشتركون'], ['rq', 'طلبات الاشتراك'], ['pk', 'الباقات'], ['nts', 'الملازم'], ['stt', 'الإحصائيات']] },
     { id: 'l', t: 'السجل', k: [['lg', 'سجل التعديلات']] }
   ];
   var lastIn = {};
 
   function render() {
     if (authState !== 'in') { app.innerHTML = authView(); return; }
-    var v = tab === 'st' ? studentsView() : tab === 'at' ? attView() : tab === 'rp' ? repView() : tab === 'mk' ? marksView() : tab === 'fe' ? feesView() : tab === 'an' ? annView() : tab === 'wk' ? wkView() : tab === 'mp' ? mpView() : tab === 'pt' ? portalView() : tab === 'sm' ? smView() : tab === 'hw' ? hwView() : tab === 'fl' ? flView() : tab === 'sc' ? scView() : tab === 'lg' ? lgView() : tab === 'cr' ? crView() : tab === 'sb' ? sbView() : tab === 'rq' ? rqView() : tab === 'stt' ? anView() : stuView();
+    var v = tab === 'st' ? studentsView() : tab === 'at' ? attView() : tab === 'rp' ? repView() : tab === 'mk' ? marksView() : tab === 'fe' ? feesView() : tab === 'an' ? annView() : tab === 'wk' ? wkView() : tab === 'mp' ? mpView() : tab === 'pt' ? portalView() : tab === 'sm' ? smView() : tab === 'hw' ? hwView() : tab === 'fl' ? flView() : tab === 'sc' ? scView() : tab === 'lg' ? lgView() : tab === 'cr' ? crView() : tab === 'sb' ? sbView() : tab === 'rq' ? rqView() : tab === 'stt' ? anView() : tab === 'pk' ? pkView() : tab === 'nts' ? ntView() : stuView();
     var ph = '';
     if (tab === 'rp') ph = printHead('تقرير الصف الشهري');
     else if (tab === 'sr' && curStudent()) ph = printHead('تقرير الطالب: ' + curStudent().name, false, stuAll ? 'كل المدة' : 'الشهر: ' + month);
@@ -1941,8 +2004,44 @@
     if (a === 'smdel') { smDel(t.dataset.id); return; }
     if (a === 'smvid') { smVideo(); return; }
     if (a === 'restore') { var rf = document.getElementById('rf'); if (rf) rf.click(); return; }
-    if (a === 'tab') { tab = t.dataset.v; if (tab === 'sm') smLoad(); if (tab === 'cr') crLoad(); if (tab === 'sb') sbLoad(); if (tab === 'rq') rqLoad(); if (tab === 'stt') anLoad(); }
+    if (a === 'tab') { tab = t.dataset.v; if (tab === 'sm') smLoad(); if (tab === 'cr') crLoad(); if (tab === 'sb') sbLoad(); if (tab === 'rq') rqLoad(); if (tab === 'pk') { pkLoad(); if (crList === null) crLoad(); } if (tab === 'nts') ntLoad(); if (tab === 'stt') anLoad(); }
     else if (a === 'smsubj') { smSubj = t.dataset.v; }
+    else if (a === 'pksel') { pkCap(); pkSel[t.dataset.v] = !pkSel[t.dataset.v]; render(); return; }
+    else if (a === 'pkadd') {
+      pkCap();
+      var pt1 = pkT.trim(), pp1 = pkP.trim() === '' ? null : num(pkP), pc1 = Object.keys(pkSel).filter(function (k) { return pkSel[k]; });
+      if (!pt1) { alert('اكتب اسم الباقة.'); return; }
+      if (pp1 === null || pp1 < 0) { alert('اكتب سعر الباقة بالأرقام.'); return; }
+      if (!pc1.length) { alert('اختر دورة واحدة على الأقل.'); return; }
+      if (!fs || !FX) { alert('تأكد من الاتصال بالإنترنت.'); return; }
+      FX.setDoc(FX.doc(fs, 'packs', 'p' + Date.now().toString(36)), { t: pt1, d: pkD.trim(), p: pp1, cids: pc1, w: Date.now() }).then(function () {
+        pkT = ''; pkD = ''; pkP = ''; pkSel = {}; pkMsg = '✓ تمت إضافة الباقة.'; pkLoad();
+      }).catch(function (e) { pkMsg = crErr(e, 'pkadd'); render(); });
+      return;
+    }
+    else if (a === 'pkdel') {
+      if (!isAdmin) { alert('هذا الإجراء للإدارة فقط.'); return; }
+      if (!confirm('حذف هذه الباقة؟ الطلاب المفعّلة لهم دوراتها يحتفظون بها.')) return;
+      FX.deleteDoc(FX.doc(fs, 'packs', id)).then(function () { pkLoad(); }).catch(function (e) { pkMsg = crErr(e, 'pkdel'); render(); });
+      return;
+    }
+    else if (a === 'ntadd') {
+      pkCap();
+      var nt1 = ntT.trim(), nu1 = ntU.trim();
+      if (!nt1) { alert('اكتب اسم الملزمة.'); return; }
+      if (!/^https:\/\//i.test(nu1)) { alert('اكتب رابطاً صحيحاً يبدأ بـ https.'); return; }
+      if (!fs || !FX) { alert('تأكد من الاتصال بالإنترنت.'); return; }
+      FX.setDoc(FX.doc(fs, 'notes', 'n' + Date.now().toString(36)), { t: nt1, m: ntM.trim(), u: nu1, w: Date.now() }).then(function () {
+        ntT = ''; ntM = ''; ntU = ''; ntMsg = '✓ تمت إضافة الملزمة.'; ntLoad();
+      }).catch(function (e) { ntMsg = crErr(e, 'ntadd'); render(); });
+      return;
+    }
+    else if (a === 'ntdel') {
+      if (!isAdmin) { alert('هذا الإجراء للإدارة فقط.'); return; }
+      if (!confirm('حذف هذه الملزمة؟')) return;
+      FX.deleteDoc(FX.doc(fs, 'notes', id)).then(function () { ntLoad(); }).catch(function (e) { ntMsg = crErr(e, 'ntdel'); render(); });
+      return;
+    }
     else if (a === 'flwa') {
       var flx = flList().filter(function (z) { return z.s.id === id; })[0];
       if (!flx || !flx.s.phone) { alert('لا يوجد رقم لولي هذا الطالب.'); return; }
@@ -2032,14 +2131,17 @@
     else if (a === 'rqok') {
       var rq1 = (rqList || []).filter(function (x) { return x.id === id; })[0];
       if (!rq1) return;
-      if (!confirm('تفعيل دورة «' + rq1.ct + '» للطالب ' + rq1.n + ' لمدة ' + sbDur + ' يوماً؟')) return;
-      var rqcur = (sbSubs[rq1.ph] || {})[rq1.cid] || 0, rqx = {};
-      rqx[rq1.cid] = Math.max(rqcur, Date.now()) + sbDur * 86400000;
-      FX.setDoc(FX.doc(fs, 'subs', rq1.ph), { c: rqx, u: Date.now() }, { merge: true }).then(function () {
-        return FX.updateDoc(FX.doc(fs, 'reqs', id), { st: 'ok', t: Date.now() });
-      }).then(function () {
-        logAdd('قبول اشتراك ' + rq1.n + ' بدورة ' + rq1.ct); save();
-        rqMsg = '✓ تم التفعيل حتى ' + sbDate(rqx[rq1.cid]) + '.'; rqBig = ''; rqLoad();
+      if (!confirm('تفعيل «' + rq1.ct + '» للطالب ' + rq1.n + ' لمدة ' + sbDur + ' يوماً؟')) return;
+      FX.getDoc(FX.doc(fs, 'packs', rq1.cid)).catch(function () { return null; }).then(function (pd) {
+        var keys = [rq1.cid].concat(pd && pd.exists() ? (pd.data().cids || []) : []);
+        var rqcur = sbSubs[rq1.ph] || {}, rqx = {};
+        keys.forEach(function (k) { rqx[k] = Math.max(rqcur[k] || 0, Date.now()) + sbDur * 86400000; });
+        return FX.setDoc(FX.doc(fs, 'subs', rq1.ph), { c: rqx, u: Date.now() }, { merge: true }).then(function () {
+          return FX.updateDoc(FX.doc(fs, 'reqs', id), { st: 'ok', t: Date.now() });
+        }).then(function () {
+          logAdd('قبول اشتراك ' + rq1.n + ' في ' + rq1.ct); save();
+          rqMsg = '✓ تم التفعيل حتى ' + sbDate(rqx[rq1.cid]) + (keys.length > 1 ? ' (' + (keys.length - 1) + ' دورات من الباقة).' : '.'); rqBig = ''; rqLoad();
+        });
       }).catch(function (e) { rqMsg = crErr(e, 'rqok'); render(); });
       return;
     }
