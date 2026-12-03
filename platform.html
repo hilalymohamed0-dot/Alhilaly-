@@ -75,6 +75,9 @@ button:active{transform:scale(.97)}
 @keyframes wmv{0%{top:8%;left:5%}25%{top:70%;left:40%}50%{top:35%;left:60%}75%{top:75%;left:8%}100%{top:8%;left:5%}}
 
 /* ===== منصة هلالي: ثيم جديد ===== */
+.tk{display:block;width:100%;text-align:right;border:0;border-radius:26px;padding:20px;margin-bottom:12px;color:#fff;background:linear-gradient(135deg,#0f5c57,#16857b)}
+.tk.g{background:linear-gradient(135deg,#d6b46a,#e7d09a);color:#11302e}
+.tk h3{margin:6px 0 2px;font-size:20px;font-weight:600}.tk p{margin:0;opacity:.8;font-size:13px}.tk small{opacity:.9;font-size:12.5px}.tk .pr{margin-top:14px;font-size:22px;font-weight:700}
 :root{--teal:#0f5c57;--gold:#f0b43a;--cream:#f3f5f0;--ink:#11302e;--line:#e3e8e1}
 body{font-family:"Readex Pro",system-ui,Tahoma,sans-serif;padding-bottom:120px}
 header{background:var(--cream);color:var(--ink)}
@@ -428,6 +431,7 @@ input:focus{outline:none;border-color:var(--teal)}
   function oSendReq() {
     oCap();
     var c = (oCourses || []).filter(function (x) { return x.id === oCid; })[0];
+    if (!c && oPid) { c = (oPacks || []).filter(function (x) { return x.id === oPid; })[0]; if (c) c = { id: c.id, t: 'باقة: ' + c.t, p: c.p }; }
     if (!c || oSend || !OUT) return;
     var tx = digitsOnly(oTx).trim(), key = tx.toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 40);
     if (key.length < 4) { oMsg = 'اكتب رقم العملية كما يظهر في شام كاش.'; render(); return; }
@@ -444,7 +448,7 @@ input:focus{outline:none;border-color:var(--teal)}
   // ==/pay==
 
   // ==out== طلاب الدورات من خارج المعهد
-  var oTab = 'home';
+  var oTab = 'home', oPacks = null, oNotes = null, oPid = '';
   var OUT = null, oMode = '', oCourses = null, oSubs = {}, oCid = '', oLessons = null, oMsg = '', oName = '', oPhone = '';
   var oPlay = '';
   function ytEmbed(u) {
@@ -504,7 +508,42 @@ input:focus{outline:none;border-color:var(--teal)}
       oCourses = a; oSubs = r[1].exists() ? (r[1].data().c || {}) : {}; render();
     }).catch(function (e) { console.log(e); oCourses = []; oMsg = 'تعذّر تحميل الدورات. تأكد من الإنترنت ثم أعد فتح التطبيق.'; render(); });
   }
-  function oAccess(c) { return !c.p || (oSubs[c.id] || 0) > Date.now(); }
+  function oPackOwned(p) { return (oSubs[p.id] || 0) > Date.now(); }
+  function oAccess(c) { return !c.p || (oSubs[c.id] || 0) > Date.now() || (oPacks || []).some(function (p) { return oPackOwned(p) && (p.cids || []).indexOf(c.id) >= 0; }); }
+  function oLoadList(name) {
+    FSM.getDocs(FSM.collection(FS, name)).then(function (snap) {
+      var a = []; snap.forEach(function (d) { var o = d.data(); o.id = d.id; a.push(o); });
+      a.sort(function (x, y) { return (x.o || 0) - (y.o || 0); });
+      if (name === 'packs') oPacks = a; else oNotes = a; render();
+    }).catch(function (e) { console.log(name, e); if (name === 'packs') oPacks = []; else oNotes = []; render(); });
+  }
+  function packsView() {
+    if (oPacks === null) return '<div class="empty">جارٍ تحميل الباقات...</div>';
+    if (!oPacks.length) return '<div class="empty">لا توجد باقات حالياً. ترقّب العروض القادمة.</div>';
+    return oPacks.map(function (p, i) {
+      var sum = 0; (p.cids || []).forEach(function (id) { var c = (oCourses || []).filter(function (x) { return x.id === id; })[0]; if (c) sum += c.p || 0; });
+      var save = sum > (p.p || 0) && p.p ? sum - p.p : 0, own = oPackOwned(p);
+      return '<button class="tk' + (i % 2 ? ' g' : '') + '" data-pk="' + esc(p.id) + '"><small>' + (own ? '✓ مفعّلة حتى ' + oDate(oSubs[p.id]) : save ? 'وفّر ' + money(save) : '') + '</small><h3>' + esc(p.t) + '</h3><p>' + esc(p.d || ((p.cids || []).length + ' دورات')) + '</p><div class="pr">' + (p.p ? money(p.p) : 'مجانية') + '</div></button>';
+    }).join('');
+  }
+  function packDetail() {
+    var p = (oPacks || []).filter(function (x) { return x.id === oPid; })[0];
+    if (!p) { oPid = ''; return packsView(); }
+    var cs = (p.cids || []).map(function (id) { return (oCourses || []).filter(function (x) { return x.id === id; })[0]; }).filter(Boolean);
+    var own = oPackOwned(p);
+    var h = '<button class="btn alt" id="opclose" style="margin:0 0 10px">→ رجوع للباقات</button><div class="card"><div class="name">' + esc(p.t) + '</div><div class="sub" style="line-height:1.8;margin-top:4px">' + esc(p.d || '') + '</div></div>';
+    h += '<div class="sec">تشمل الباقة</div><div class="grid2">' + cs.map(function (c) { return '<button class="tile" data-oc="' + esc(c.id) + '" data-l="' + esc((c.s || c.t).charAt(0)) + '" style="background:linear-gradient(135deg,#0f5c57,#2e7f77)"><b>' + esc(c.t) + '</b><small>' + esc(c.m ? 'الأستاذ ' + c.m : (c.s || '')) + '</small></button>'; }).join('') + '</div>';
+    if (own) return h + '<div class="card" style="margin-top:12px"><div class="sub">✓ باقتك مفعّلة حتى ' + oDate(oSubs[p.id]) + '</div></div>';
+    return h + '<div style="margin-top:12px">' + oPayCard(p) + '</div>';
+  }
+  function notesView() {
+    if (oNotes === null) return '<div class="empty">جارٍ تحميل الملازم...</div>';
+    if (!oNotes.length) return '<div class="empty">لا توجد ملازم حالياً. ترقّب الملازم القادمة.</div>';
+    return '<div class="grid2">' + oNotes.map(function (n) {
+      var ok = /^https:\/\//i.test(n.u || '');
+      return '<div class="card" style="margin:0"><div style="display:inline-block;font-weight:700;font-size:11px;color:#ff7f5c;background:#ff7f5c1f;border-radius:12px;padding:12px 10px;margin-bottom:12px">PDF</div><div class="name" style="font-size:14px;line-height:1.5">' + esc(n.t) + '</div><div class="sub">' + esc(n.m ? 'الأستاذ ' + n.m : (n.s || '')) + '</div>' + (ok ? '<a class="btn sm" href="' + esc(n.u) + '" target="_blank" rel="noopener" style="display:block;text-align:center;text-decoration:none;margin-top:10px;color:#fff">فتح</a>' : '') + '</div>';
+    }).join('') + '</div>';
+  }
   function oDate(ms) { return new Date(ms).toISOString().slice(0, 10); }
   function oOpen(cid) {
     var c = (oCourses || []).filter(function (x) { return x.id === cid; })[0];
@@ -590,7 +629,7 @@ input:focus{outline:none;border-color:var(--teal)}
     return h + oLessonsHtml(oLessons, '') + oWaBtn(c);
   }
   function outView() {
-    var ic = {home:'<path d="M3 11l9-8 9 8v9a1 1 0 01-1 1h-5v-6H9v6H4a1 1 0 01-1-1z"/>',cs:'<rect x="3" y="5" width="18" height="14" rx="3"/><path d="M10 9l5 3-5 3z"/>',me:'<circle cx="12" cy="8" r="4"/><path d="M4 21c1-5 5-7 8-7s7 2 8 7"/>'};
+    var ic = {home:'<path d="M3 11l9-8 9 8v9a1 1 0 01-1 1h-5v-6H9v6H4a1 1 0 01-1-1z"/>',cs:'<rect x="3" y="5" width="18" height="14" rx="3"/><path d="M10 9l5 3-5 3z"/>',pk:'<path d="M12 3l9 5-9 5-9-5zM3 13l9 5 9-5"/>',nt:'<path d="M4 5a2 2 0 012-2h13v16H6a2 2 0 00-2 2zM4 19a2 2 0 012-2h13"/>',me:'<circle cx="12" cy="8" r="4"/><path d="M4 21c1-5 5-7 8-7s7 2 8 7"/>'};
     var PAL = ['linear-gradient(135deg,#0f5c57,#2e7f77)','linear-gradient(135deg,#c98a74,#a9684f)','linear-gradient(135deg,#6a7fb4,#4a5d90)','linear-gradient(135deg,#68a182,#477d5f)','linear-gradient(135deg,#a97389,#86506a)'];
     function tile(c) {
       var sj = c.s || c.t || '', k = 0; for (var i = 0; i < sj.length; i++) k += sj.charCodeAt(i);
@@ -600,7 +639,9 @@ input:focus{outline:none;border-color:var(--teal)}
     var h = '', all = oCourses || [];
     if (oMsg) h += '<div class="card"><div class="sub" style="line-height:1.8">' + esc(oMsg) + '</div></div>';
     if (oCid) return h + oCourseView();
-    if (oTab === 'courses') h += '<div class="sec" style="font-size:24px;margin-top:6px">الدورات</div>' + oListView();
+    if (oTab === 'packs') h += oPid ? packDetail() : '<div class="sec" style="font-size:24px;margin-top:6px">الباقات</div>' + packsView();
+    else if (oTab === 'notes') h += '<div class="sec" style="font-size:24px;margin-top:6px">الملازم</div>' + notesView();
+    else if (oTab === 'courses') h += '<div class="sec" style="font-size:24px;margin-top:6px">الدورات</div>' + oListView();
     else if (oTab === 'me') h += '<div class="sec" style="font-size:24px;margin-top:6px">حسابي</div><div class="card"><div class="name">' + esc(OUT.name || '') + '</div><div class="sub" style="margin-top:4px;direction:ltr;text-align:right">' + esc(OUT.phone || '') + '</div></div><button class="btn alt" id="out">تسجيل الخروج</button>';
     else {
       var mine = all.filter(function (c) { return c.p && (oSubs[c.id] || 0) > Date.now(); });
@@ -612,8 +653,8 @@ input:focus{outline:none;border-color:var(--teal)}
       if (rest.length) h += '<div class="sec">اكتشف</div><div class="grid2">' + rest.map(tile).join('') + '</div>';
       if (oCourses && !all.length) h += '<div class="empty">لا توجد دورات حالياً. ترقّب الدورات القادمة.</div>';
     }
-    return h + '<div class="pnav">' + [['home','مساحتي'],['courses','كورسات'],['me','حسابي']].map(function (t) {
-      var key = t[0] === 'courses' ? 'cs' : t[0];
+    return h + '<div class="pnav">' + [['home','مساحتي'],['courses','كورسات'],['packs','باقات'],['notes','ملازم'],['me','حسابي']].map(function (t) {
+      var key = {courses:'cs',packs:'pk',notes:'nt'}[t[0]] || t[0];
       return '<button data-pt="' + t[0] + '" class="' + (oTab === t[0] ? 'on' : '') + '"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">' + ic[key] + '</svg><span>' + t[1] + '</span></button>';
     }).join('') + '</div>';
   }
@@ -636,7 +677,9 @@ input:focus{outline:none;border-color:var(--teal)}
 
   app.addEventListener('click', function (ev) {
     var t = ev.target.closest('button'); if (!t) return;
-    if (t.dataset.pt) { oTab = t.dataset.pt; oCid = ''; oPlay = ''; render(); window.scrollTo(0, 0); }
+    if (t.dataset.pt) { oTab = t.dataset.pt; oCid = ''; oPlay = ''; oPid = ''; render(); window.scrollTo(0, 0); if (oTab === 'packs') { oLoadList('packs'); oRefresh().then(render); } if (oTab === 'notes' && oNotes === null) oLoadList('notes'); }
+    else if (t.dataset.pk) { oPid = t.dataset.pk; oTx = ''; oRcpt = ''; oMsg = ''; oRefresh().then(render); render(); window.scrollTo(0, 0); }
+    else if (t.id === 'opclose') { oPid = ''; render(); }
     else if (t.id === 'go') doLogin();
     else if (t.id === 'oin' || t.id === 'oreg') { oMode = t.id === 'oreg' ? 'reg' : 'in'; err = ''; render(); }
     else if (t.id === 'oback') { oCap(); oMode = ''; err = ''; render(); }
