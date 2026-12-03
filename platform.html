@@ -4,11 +4,11 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#1a6f6f">
-<meta name="apple-mobile-web-app-title" content="منصة الهلالي">
-<title>منصة الهلالي</title>
+<title>معهد الهلالي - الطالب</title>
 <link rel="icon" href="icon-192.png">
-<link rel="manifest" href="manifest-platform.json">
+<link rel="manifest" href="manifest-student.json">
 <link rel="apple-touch-icon" href="icon-192.png">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Readex+Pro:wght@400;500;600;700&display=swap">
 <style>
 :root{--teal:#1a6f6f;--gold:#c9a227;--cream:#faf6ea;--ink:#23312f;--line:#e4dcc2}
 *{box-sizing:border-box}
@@ -73,12 +73,38 @@ button:active{transform:scale(.97)}
 .wb{position:absolute;top:0;right:0;width:70px;height:64px;z-index:4;background:transparent}
 .wm2{animation-duration:23s;animation-delay:-9s;color:rgba(255,255,255,.4)}
 @keyframes wmv{0%{top:8%;left:5%}25%{top:70%;left:40%}50%{top:35%;left:60%}75%{top:75%;left:8%}100%{top:8%;left:5%}}
+
+/* ===== منصة هلالي: ثيم جديد ===== */
+:root{--teal:#0f5c57;--gold:#f0b43a;--cream:#f3f5f0;--ink:#11302e;--line:#e3e8e1}
+body{font-family:"Readex Pro",system-ui,Tahoma,sans-serif;padding-bottom:120px}
+header{background:var(--cream);color:var(--ink)}
+header span{opacity:.65}
+.card{border-radius:24px;box-shadow:none;padding:16px}
+.btn{border-radius:16px;background:var(--teal)}
+.btn.alt{border-radius:16px}
+input{border-radius:16px;border:1.5px solid var(--line)}
+input:focus{outline:none;border-color:var(--teal)}
+.pill{border-radius:15px}.pill.on{background:var(--teal)}
+.hero2{margin:0 0 16px;border-radius:30px;padding:22px;color:#fff;background:linear-gradient(160deg,#17675f,#0e4844);position:relative;overflow:hidden}
+.hero2::after{content:"";position:absolute;width:150px;height:150px;border-radius:50%;border:24px solid #ffffff08;left:-45px;bottom:-55px}
+.hero2 small{opacity:.75;font-size:13px}.hero2 h2{margin:4px 0 14px;font-size:21px;font-weight:600}
+.hero2 .btn{background:#e6d3a3;color:#11302e;width:auto;margin:0;padding:11px 20px}
+.sec{font-size:18px;font-weight:600;margin:22px 0 10px}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.tile{border:0;border-radius:24px;min-height:110px;padding:14px;color:#fff;position:relative;overflow:hidden;text-align:right;display:flex;flex-direction:column;justify-content:flex-end;width:100%}
+.tile::after{content:attr(data-l);position:absolute;top:-14px;inset-inline-end:8px;font:700 80px "Readex Pro";opacity:.14}
+.tile b{font-size:16px;font-weight:600;line-height:1.4}.tile small{opacity:.85;font-size:12px}
+.tile.live{box-shadow:inset 0 0 0 2px #e6d3a3}
+.pnav{position:fixed;bottom:calc(14px + env(safe-area-inset-bottom,0px));left:50%;transform:translateX(-50%);width:min(440px,calc(100% - 28px));background:#0c2a28f2;backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);border-radius:30px;padding:7px;display:flex;gap:0;margin:0;overflow:visible;box-shadow:0 14px 34px #0005;z-index:5}
+.pnav button{flex:1;border:0;background:none;color:#9bb8b2;height:46px;border-radius:23px;display:flex;align-items:center;justify-content:center;gap:6px;font-weight:600;font-size:12.5px;padding:0;transition:flex .4s cubic-bezier(.3,1.2,.5,1),background .3s}
+.pnav button svg{width:21px;height:21px;flex:none}.pnav button span{display:none}
+.pnav button.on{flex:2.3;background:#e6d3a3;color:#11302e;border:0}.pnav button.on span{display:inline}
 </style>
 </head>
 <body>
 <header>
   <img src="icon-192.png" alt="">
-  <div><h1>منصة الهلالي</h1><span id="hsub">الدورات</span></div>
+  <div><h1>معهد الهلالي</h1><span id="hsub">بوابة الطالب</span></div>
   <button id="bell" aria-label="الإشعارات">🔔<b id="bb"></b></button>
 </header>
 <main id="app"><div class="empty">جارٍ التحميل...</div></main>
@@ -418,6 +444,7 @@ button:active{transform:scale(.97)}
   // ==/pay==
 
   // ==out== طلاب الدورات من خارج المعهد
+  var oTab = 'home';
   var OUT = null, oMode = '', oCourses = null, oSubs = {}, oCid = '', oLessons = null, oMsg = '', oName = '', oPhone = '';
   var oPlay = '';
   function ytEmbed(u) {
@@ -563,9 +590,32 @@ button:active{transform:scale(.97)}
     return h + oLessonsHtml(oLessons, '') + oWaBtn(c);
   }
   function outView() {
-    var h = '<div class="card hello"><div class="name">أهلاً ' + esc(OUT.name || '') + '</div><div class="sub" style="margin-top:4px">دورات معهد الهلالي</div></div>';
+    var ic = {home:'<path d="M3 11l9-8 9 8v9a1 1 0 01-1 1h-5v-6H9v6H4a1 1 0 01-1-1z"/>',cs:'<rect x="3" y="5" width="18" height="14" rx="3"/><path d="M10 9l5 3-5 3z"/>',me:'<circle cx="12" cy="8" r="4"/><path d="M4 21c1-5 5-7 8-7s7 2 8 7"/>'};
+    var PAL = ['linear-gradient(135deg,#0f5c57,#2e7f77)','linear-gradient(135deg,#c98a74,#a9684f)','linear-gradient(135deg,#6a7fb4,#4a5d90)','linear-gradient(135deg,#68a182,#477d5f)','linear-gradient(135deg,#a97389,#86506a)'];
+    function tile(c) {
+      var sj = c.s || c.t || '', k = 0; for (var i = 0; i < sj.length; i++) k += sj.charCodeAt(i);
+      var live = c.p && (oSubs[c.id] || 0) > Date.now();
+      return '<button class="tile' + (live ? ' live' : '') + '" data-oc="' + esc(c.id) + '" data-l="' + esc(sj.charAt(0)) + '" style="background:' + PAL[k % PAL.length] + '"><b>' + esc(c.t) + '</b><small>' + esc(c.m ? 'الأستاذ ' + c.m : (c.s || '')) + (live ? ' · مفعّلة' : !c.p ? ' · مجانية' : '') + '</small></button>';
+    }
+    var h = '', all = oCourses || [];
     if (oMsg) h += '<div class="card"><div class="sub" style="line-height:1.8">' + esc(oMsg) + '</div></div>';
-    return h + (oCid ? oCourseView() : oListView()) + '<button class="btn alt" id="out">تسجيل الخروج</button>';
+    if (oCid) return h + oCourseView();
+    if (oTab === 'courses') h += '<div class="sec" style="font-size:24px;margin-top:6px">الدورات</div>' + oListView();
+    else if (oTab === 'me') h += '<div class="sec" style="font-size:24px;margin-top:6px">حسابي</div><div class="card"><div class="name">' + esc(OUT.name || '') + '</div><div class="sub" style="margin-top:4px;direction:ltr;text-align:right">' + esc(OUT.phone || '') + '</div></div><button class="btn alt" id="out">تسجيل الخروج</button>';
+    else {
+      var mine = all.filter(function (c) { return c.p && (oSubs[c.id] || 0) > Date.now(); });
+      var rest = all.filter(function (c) { return mine.indexOf(c) < 0; }).slice(0, 6);
+      var first = mine[0] || all[0];
+      h += '<div class="hero2"><small>أهلاً ' + esc(OUT.name || '') + '</small><h2>' + (mine.length ? 'كمّل من حيث وقفت' : 'ابدأ رحلتك اليوم') + '</h2>' + (first ? '<button class="btn" data-oc="' + esc(first.id) + '">' + (mine.length ? esc(first.t) : 'شاهد درساً مجانياً') + '</button>' : '') + '</div>';
+      if (oCourses === null) h += '<div class="empty">جارٍ تحميل الدورات...</div>';
+      if (mine.length) h += '<div class="sec">دوراتي</div><div class="grid2">' + mine.map(tile).join('') + '</div>';
+      if (rest.length) h += '<div class="sec">اكتشف</div><div class="grid2">' + rest.map(tile).join('') + '</div>';
+      if (oCourses && !all.length) h += '<div class="empty">لا توجد دورات حالياً. ترقّب الدورات القادمة.</div>';
+    }
+    return h + '<div class="pnav">' + [['home','مساحتي'],['courses','كورسات'],['me','حسابي']].map(function (t) {
+      var key = t[0] === 'courses' ? 'cs' : t[0];
+      return '<button data-pt="' + t[0] + '" class="' + (oTab === t[0] ? 'on' : '') + '"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">' + ic[key] + '</svg><span>' + t[1] + '</span></button>';
+    }).join('') + '</div>';
   }
   // ==/out==
 
@@ -586,7 +636,8 @@ button:active{transform:scale(.97)}
 
   app.addEventListener('click', function (ev) {
     var t = ev.target.closest('button'); if (!t) return;
-    if (t.id === 'go') doLogin();
+    if (t.dataset.pt) { oTab = t.dataset.pt; oCid = ''; oPlay = ''; render(); window.scrollTo(0, 0); }
+    else if (t.id === 'go') doLogin();
     else if (t.id === 'oin' || t.id === 'oreg') { oMode = t.id === 'oreg' ? 'reg' : 'in'; err = ''; render(); }
     else if (t.id === 'oback') { oCap(); oMode = ''; err = ''; render(); }
     else if (t.id === 'ogo') doOut();
