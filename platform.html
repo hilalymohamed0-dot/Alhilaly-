@@ -75,6 +75,43 @@ button:active{transform:scale(.97)}
 @keyframes wmv{0%{top:8%;left:5%}25%{top:70%;left:40%}50%{top:35%;left:60%}75%{top:75%;left:8%}100%{top:8%;left:5%}}
 
 /* ===== منصة هلالي: ثيم جديد ===== */
+/* ===== شاشة البداية والدخول ===== */
+.intro,.auth{position:fixed;inset:0;z-index:30;background:var(--cream);overflow-y:auto;padding:calc(18px + env(safe-area-inset-top,0px)) 24px calc(24px + env(safe-area-inset-bottom,0px));max-width:520px;margin:auto}
+.intro::before{content:"";position:absolute;inset:0;background:radial-gradient(90% 55% at 70% 40%,#dfeee6,transparent 70%);pointer-events:none}
+.intro>*{position:relative}
+.itop{display:flex;align-items:center;justify-content:space-between}
+.brand{display:flex;align-items:center;gap:10px;font-size:22px;font-weight:700}
+.brand img{width:40px;height:40px;border-radius:12px;background:#fff;object-fit:contain}
+.chipx{display:inline-flex;align-items:center;gap:7px;border:1.5px solid var(--line);border-radius:999px;padding:8px 14px;font-size:13px;background:#ffffffb0}
+.chipx i{width:7px;height:7px;border-radius:50%;background:#3fa46a}
+.ih{font-size:38px;line-height:1.35;font-weight:700;margin:26px 0 0;min-height:110px;animation:up .6s cubic-bezier(.2,.9,.2,1)}
+@keyframes up{from{opacity:0;transform:translateY(14px)}}
+.art{position:relative;height:300px;margin:6px 0}
+.art svg.bk{position:absolute;inset:0;margin:auto;width:78%;height:100%;animation:fl 6s ease-in-out infinite}
+@keyframes fl{50%{transform:translateY(-8px)}}
+.fc{position:absolute;display:flex;align-items:center;gap:10px;background:#fff;border-radius:22px;padding:10px 12px 10px 16px;box-shadow:0 10px 28px #0f5c5722;font-size:13px;line-height:1.35;animation:fl 5s ease-in-out infinite}
+.fc small{display:block;color:#72837f;font-size:11.5px}
+.fc b{font-weight:600}.fc u{width:42px;height:42px;border-radius:50%;background:#e6d3a3;display:grid;place-items:center;text-decoration:none;flex:none}
+.fc.a{top:30px;right:-6px;transform:rotate(3deg)}.fc.b{bottom:18px;left:-6px;transform:rotate(-3deg);animation-delay:-2s}
+.isub{color:#72837f;line-height:1.9;font-size:15.5px;min-height:62px}
+.go2{display:flex;align-items:center;justify-content:space-between;width:100%;margin-top:16px;border:0;border-radius:999px;background:#12302e;color:#fff;padding:12px 28px 12px 12px;font:600 17px "Readex Pro";box-shadow:0 14px 28px #12302e33}
+.go2 u{width:54px;height:54px;border-radius:50%;background:#dfeee6;color:#12302e;display:grid;place-items:center;text-decoration:none;transition:transform .3s}
+.go2:active u{transform:translateX(-8px)}
+.dots{display:flex;justify-content:center;gap:7px;margin-top:20px}
+.dots i{width:8px;height:8px;border-radius:8px;background:#cfd8d4;transition:.35s}.dots i.on{width:34px;background:#12302e}
+.handle{width:46px;height:5px;border-radius:5px;background:#5c706c;margin:0 auto 30px}
+.auth h1{font-size:34px;margin:34px 0 8px;text-align:center;font-weight:700}
+.auth .as{text-align:center;color:#72837f;margin-bottom:30px}
+.auth input{direction:rtl;text-align:right;border-radius:999px;padding:19px 24px;font-size:16.5px;margin-top:14px;background:#fff;border:1.5px solid #6b7f7b}
+.auth input:focus{border-color:#12302e}
+.pw{position:relative}.pw button{position:absolute;left:18px;top:30px;border:0;background:none;padding:6px;color:#4d625e}
+.pw svg{width:26px;height:26px}
+.auth .err{text-align:center;min-height:24px}
+.auth .main{width:100%;border:0;border-radius:999px;background:#12302e;color:#fff;padding:20px;font:600 18px "Readex Pro";margin-top:12px}
+.auth .main[disabled]{opacity:.6}
+.auth .lk{display:block;margin:22px auto 0;border:0;background:none;font:500 16.5px "Readex Pro";color:#12302e;padding:8px 14px;text-decoration:underline;text-decoration-color:#f0b43a;text-underline-offset:6px}
+.auth .fg{border:0;background:none;color:#12302e;font:500 14.5px "Readex Pro";padding:12px 4px 0}
+
 .tk{display:block;width:100%;text-align:right;border:0;border-radius:26px;padding:20px;margin-bottom:12px;color:#fff;background:linear-gradient(135deg,#0f5c57,#16857b)}
 .tk.g{background:linear-gradient(135deg,#d6b46a,#e7d09a);color:#11302e}
 .tk h3{margin:6px 0 2px;font-size:20px;font-weight:600}.tk p{margin:0;opacity:.8;font-size:13px}.tk small{opacity:.9;font-size:12.5px}.tk .pr{margin-top:14px;font-size:22px;font-weight:700}
@@ -371,6 +408,7 @@ input:focus{outline:none;border-color:var(--teal)}
       bb.style.display = uc ? 'block' : 'none'; bb.textContent = uc > 9 ? '9+' : uc;
     }
     app.innerHTML = OUT ? outView() : data ? mainView() : (AUTH.currentUser ? '<div class="empty">جارٍ تحميل بياناتك...</div>' : loginView());
+    var hd0 = document.querySelector('header'); if (hd0) hd0.style.display = (PLATFORM && !OUT && !data) ? 'none' : '';
     hsub.textContent = OUT ? (PLATFORM ? 'دوراتي' : 'دورات المعهد') : data ? 'بوابة الطالب' : 'تسجيل الدخول';
   }
 
@@ -448,6 +486,8 @@ input:focus{outline:none;border-color:var(--teal)}
   // ==/pay==
 
   // ==out== طلاب الدورات من خارج المعهد
+  var oIntro = true, oSl = 0;
+  try { oIntro = localStorage.getItem('hl_pl_intro') !== '1'; } catch (e) {}
   var oTab = 'home', oPacks = null, oNotes = null, oPid = '';
   var OUT = null, oMode = '', oCourses = null, oSubs = {}, oCid = '', oLessons = null, oMsg = '', oName = '', oPhone = '';
   var oPlay = '';
@@ -660,7 +700,36 @@ input:focus{outline:none;border-color:var(--teal)}
   }
   // ==/out==
 
-  function loginView() { return oMode ? outFormView() : PLATFORM ? outEntryCard() : stLoginView(); }
+  function introView() {
+    var SL = [['درسك بوقتك،<br>وهلالك بيكبر.', 'دروس مسجّلة بتقرّب الفكرة، ومساحة بترتّب رحلتك. كل خطوة صغيرة بتاخدك لمكان أكبر.'], ['شروحات واضحة،<br>وأساتذة بتثق فيهم.', 'تابع دروس البكالوريا والتاسع من جوالك، وارجع لأي درس بأي وقت.'], ['ملازمك وباقاتك،<br>بمكان واحد.', 'ملازم PDF جاهزة للمراجعة، وباقات توفّر عليك. اشترك وكمّل رحلتك للامتحان.']];
+    var sl = SL[oSl], last = oSl === SL.length - 1;
+    var bk = '<svg class="bk" viewBox="0 0 300 300"><circle cx="150" cy="150" r="128" fill="#e9f3ed"/>' +
+      '<path d="M205 36a46 46 0 1 0 28 76 38 38 0 0 1-28-76z" fill="#e0bd75"/><path d="M92 54l3 8 8 3-8 3-3 8-3-8-8-3 8-3z" fill="#e0bd75"/>' +
+      '<rect x="62" y="196" width="190" height="42" rx="7" fill="#12403f"/><rect x="62" y="206" width="190" height="3" fill="#e0bd75" opacity=".8"/>' +
+      '<rect x="78" y="156" width="172" height="40" rx="7" fill="#7fa58b"/><rect x="78" y="166" width="172" height="3" fill="#e9f3ed" opacity=".7"/>' +
+      '<rect x="70" y="118" width="164" height="38" rx="7" fill="#efe4cc"/><rect x="70" y="127" width="164" height="3" fill="#c9a24a" opacity=".8"/>' +
+      '<rect x="86" y="82" width="150" height="36" rx="7" fill="#c97b62"/><rect x="86" y="91" width="150" height="3" fill="#efe4cc" opacity=".7"/></svg>';
+    return '<div class="intro"><div class="itop"><div class="brand"><img src="icon-192.png" alt="">منصة هلالي</div><span class="chipx"><i></i>مساحتك للإنجاز</span></div>' +
+      '<div class="ih" key="' + oSl + '">' + sl[0] + '</div>' +
+      '<div class="art">' + bk + '<div class="fc a"><u><svg width="16" height="16" viewBox="0 0 24 24" fill="#12302e"><path d="M6 4l14 8-14 8z"/></svg></u><div><b>شرح بيوصل</b><small>فهم، مو حفظ وبس</small></div></div>' +
+      '<div class="fc b"><u><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#12302e" stroke-width="2" stroke-linecap="round"><path d="M4 7h11M4 12h8M4 17h6M16 15l4-4 2 2-4 4h-2z"/></svg></u><div><b>ملازمك جاهزة</b><small>PDF بين إيديك</small></div></div></div>' +
+      '<div class="isub">' + sl[1] + '</div>' +
+      '<button class="go2" id="inext"><span>' + (last ? 'يلا نبدأ' : 'التالي') + '</span><u><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12H5M11 6l-6 6 6 6"/></svg></u></button>' +
+      '<div class="dots">' + SL.map(function (x, i) { return '<i class="' + (i === oSl ? 'on' : '') + '"></i>'; }).join('') + '</div></div>';
+  }
+  function platFormView() {
+    var reg = oMode === 'reg';
+    return '<div class="auth"><div class="itop"><span class="chipx"><i></i>مساحة تعلّمك</span><div class="brand" style="font-size:20px">منصة هلالي</div></div><div class="handle" style="margin-top:14px;visibility:hidden"></div>' +
+      '<h1>' + (reg ? 'أهلاً فيك.' : 'أهلاً برجعتك.') + '</h1><div class="as">' + (reg ? 'سجّل مرة واحدة، وبعدها ادخل برقمك وكلمة سرك.' : 'أهلاً برجعتك. كمّل من آخر فكرة.') + '</div>' +
+      (reg ? '<input id="on" placeholder="الاسم الكامل" value="' + esc(oName) + '" autocomplete="name"><div class="sub" style="margin:16px 6px 0">أنت طالب في:</div><div class="pills" style="margin-top:8px">' + ['التاسع', 'البكالوريا'].map(function (k) { return oChip('orlv', k, k, oLvReg === k); }).join('') + '</div>' : '') +
+      '<input id="op" inputmode="tel" placeholder="رقم الهاتف" value="' + esc(oPhone) + '" autocomplete="username">' +
+      '<div class="pw"><input id="opw" type="password" placeholder="كلمة المرور" autocomplete="' + (reg ? 'new-password' : 'current-password') + '"><button id="oeye" aria-label="إظهار كلمة المرور"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg></button></div>' +
+      (reg ? '' : '<button class="fg" id="oforgot">نسيت كلمة المرور؟</button>') +
+      '<div class="err">' + esc(err) + '</div>' +
+      '<button class="main" id="ogo"' + (busy ? ' disabled' : '') + '>' + (busy ? 'جارٍ المعالجة...' : (reg ? 'إنشاء الحساب' : 'تسجيل الدخول')) + '</button>' +
+      '<button class="lk" id="' + (reg ? 'oin' : 'oreg') + '">' + (reg ? 'عندك حساب؟ سجّل دخولك' : 'جديد معنا؟ أنشئ حسابك') + '</button></div>';
+  }
+  function loginView() { return PLATFORM ? (oIntro ? introView() : (oMode || (oMode = 'in'), platFormView())) : (oMode ? outFormView() : stLoginView()); }
 
   function doLogin() {
     var code = digitsOnly(document.getElementById('code').value).trim().toLowerCase().replace(/\s+/g, '');
@@ -677,11 +746,14 @@ input:focus{outline:none;border-color:var(--teal)}
 
   app.addEventListener('click', function (ev) {
     var t = ev.target.closest('button'); if (!t) return;
-    if (t.dataset.pt) { oTab = t.dataset.pt; oCid = ''; oPlay = ''; oPid = ''; render(); window.scrollTo(0, 0); if (oTab === 'packs') { oLoadList('packs'); oRefresh().then(render); } if (oTab === 'notes' && oNotes === null) oLoadList('notes'); }
+    if (t.id === 'inext') { if (oSl < 2) oSl++; else { oIntro = false; try { localStorage.setItem('hl_pl_intro', '1'); } catch (e) {} } render(); window.scrollTo(0, 0); return; }
+    else if (t.id === 'oeye') { var pe = document.getElementById('opw'); if (pe) pe.type = pe.type === 'password' ? 'text' : 'password'; return; }
+    else if (t.id === 'oforgot') { oCap(); err = 'لاستعادة كلمة السر تواصل مع إدارة المعهد.'; render(); return; }
+    else if (t.dataset.pt) { oTab = t.dataset.pt; oCid = ''; oPlay = ''; oPid = ''; render(); window.scrollTo(0, 0); if (oTab === 'packs') { oLoadList('packs'); oRefresh().then(render); } if (oTab === 'notes' && oNotes === null) oLoadList('notes'); }
     else if (t.dataset.pk) { oPid = t.dataset.pk; oTx = ''; oRcpt = ''; oMsg = ''; oRefresh().then(render); render(); window.scrollTo(0, 0); }
     else if (t.id === 'opclose') { oPid = ''; render(); }
     else if (t.id === 'go') doLogin();
-    else if (t.id === 'oin' || t.id === 'oreg') { oMode = t.id === 'oreg' ? 'reg' : 'in'; err = ''; render(); }
+    else if (t.id === 'oin' || t.id === 'oreg') { oCap(); oMode = t.id === 'oreg' ? 'reg' : 'in'; err = ''; render(); }
     else if (t.id === 'oback') { oCap(); oMode = ''; err = ''; render(); }
     else if (t.id === 'ogo') doOut();
     else if (t.id === 'osend') oSendReq();
