@@ -1317,7 +1317,22 @@
   // ===== منصة الدورات (للطلاب من خارج المعهد) =====
   var crList = null, crLessons = null, crSel = '', crMsg = '', crT = '', crD = '', crP = '', lsT = '', lsU = '', crS = '', crM = '', crL = '';
   var sbList = null, sbSubs = {}, sbOpen = '', sbCourse = '', sbDur = 30, sbMsg = '';
-  var qzOpen = '', qzTxt = '';
+  var qzOpen = '', qzTxt = '', chOpen = '', chTxt = '';
+  function chFmt(s) { var h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60), z = s % 60; return (h ? h + ':' + (m < 10 ? '0' : '') : '') + m + ':' + (z < 10 ? '0' : '') + z; }
+  function chToText(ch) { return (ch || []).map(function (x) { return chFmt(x.t) + ' ' + x.l; }).join('\n'); }
+  function chParse(txt) {
+    var ln = String(txt || '').replace(/\r/g, '').split('\n').map(function (z) { return z.trim(); }).filter(Boolean), out = [];
+    for (var i = 0; i < ln.length; i++) {
+      var m = ln[i].match(/^(\d{1,2}):(\d{2})(?::(\d{2}))?\s+(.+)$/);
+      if (!m) return { err: 'السطر ' + (i + 1) + ': اكتب الوقت ثم مسافة ثم العنوان، مثل: 1:30 شرح القانون' };
+      var sec = m[3] !== undefined ? (+m[1]) * 3600 + (+m[2]) * 60 + (+m[3]) : (+m[1]) * 60 + (+m[2]);
+      out.push({ t: sec, l: m[4].trim() });
+    }
+    if (!out.length) return { err: 'اكتب علامة واحدة على الأقل.' };
+    if (out.length > 30) return { err: 'الحد الأقصى 30 علامة للدرس.' };
+    out.sort(function (x, y) { return x.t - y.t; });
+    return { ch: out };
+  }
   function qzToText(q) { return (q || []).map(function (x) { return x.t + '\n' + x.o.map(function (o, i) { return (i === x.a ? '*' : '') + o; }).join('\n'); }).join('\n\n'); }
   function qzParse(txt) {
     var blocks = String(txt || '').replace(/\r/g, '').split(/\n\s*\n/).map(function (b) { return b.trim(); }).filter(Boolean), out = [];
@@ -1335,6 +1350,7 @@
   }
   function crCapture() {
     var qz1 = document.getElementById('qzt'); if (qz1) qzTxt = qz1.value;
+    var ch1 = document.getElementById('cht'); if (ch1) chTxt = ch1.value;
     var a = document.getElementById('crt'), b = document.getElementById('crd'), c = document.getElementById('crp'), d = document.getElementById('lst'), e = document.getElementById('lsu');
     if (a) crT = a.value; if (b) crD = b.value; if (c) crP = c.value; if (d) lsT = d.value; if (e) lsU = e.value;
     var f1 = document.getElementById('crs'), f2 = document.getElementById('crm'); if (f1) crS = f1.value; if (f2) crM = f2.value;
@@ -1365,8 +1381,9 @@
     if (crLessons === null) h += '<div class="sub">جارٍ تحميل الدروس...</div>';
     else if (!crLessons.length) h += '<div class="sub">لا توجد دروس بعد.</div>';
     else h += crLessons.map(function (x, i) {
-      return '<div class="row" style="margin-top:6px;gap:8px"><div class="sub" style="flex:1;line-height:1.7">' + (i + 1) + '. <b>' + esc(x.t) + '</b>' + (x.pv ? ' <span class="sub">🎁 معاينة مجانية</span>' : '') + '</div><button class="btn x" data-a="lspv" data-id="' + esc(x.id) + '">' + (x.pv ? 'إلغاء المعاينة' : 'معاينة مجانية') + '</button><button class="btn x" data-a="lsqz" data-id="' + esc(x.id) + '">اختبار' + (x.q && x.q.length ? ' (' + x.q.length + ')' : '') + '</button><button class="btn x" data-a="lsdel" data-id="' + esc(x.id) + '">حذف</button></div>' +
-        (qzOpen === x.id ? '<div style="margin-top:6px"><div class="sub" style="line-height:1.9">اكتب كل سؤال في سطر، ثم الخيارات كل خيار في سطر، وضع <b>*</b> قبل الجواب الصحيح. اترك سطراً فارغاً بين الأسئلة.<br>مثال:<br>ما نهاية 2x عندما x→3؟<br>5<br>*6<br>9</div><textarea id="qzt" rows="10" style="width:100%;margin-top:6px;border-radius:10px;padding:10px;font:inherit;direction:rtl">' + esc(qzTxt) + '</textarea><div class="row" style="margin-top:6px;gap:8px"><button class="btn" data-a="lsqzsave" data-id="' + esc(x.id) + '" style="flex:1">حفظ الاختبار</button><button class="btn x" data-a="lsqzdel" data-id="' + esc(x.id) + '" style="flex:1">حذف الاختبار</button></div></div>' : '');
+      return '<div class="row" style="margin-top:6px;gap:8px"><div class="sub" style="flex:1;line-height:1.7">' + (i + 1) + '. <b>' + esc(x.t) + '</b>' + (x.pv ? ' <span class="sub">🎁 معاينة مجانية</span>' : '') + '</div><button class="btn x" data-a="lspv" data-id="' + esc(x.id) + '">' + (x.pv ? 'إلغاء المعاينة' : 'معاينة مجانية') + '</button><button class="btn x" data-a="lsqz" data-id="' + esc(x.id) + '">اختبار' + (x.q && x.q.length ? ' (' + x.q.length + ')' : '') + '</button><button class="btn x" data-a="lsch" data-id="' + esc(x.id) + '">علامات' + (x.ch && x.ch.length ? ' (' + x.ch.length + ')' : '') + '</button><button class="btn x" data-a="lsdel" data-id="' + esc(x.id) + '">حذف</button></div>' +
+        (qzOpen === x.id ? '<div style="margin-top:6px"><div class="sub" style="line-height:1.9">اكتب كل سؤال في سطر، ثم الخيارات كل خيار في سطر، وضع <b>*</b> قبل الجواب الصحيح. اترك سطراً فارغاً بين الأسئلة.<br>مثال:<br>ما نهاية 2x عندما x→3؟<br>5<br>*6<br>9</div><textarea id="qzt" rows="10" style="width:100%;margin-top:6px;border-radius:10px;padding:10px;font:inherit;direction:rtl">' + esc(qzTxt) + '</textarea><div class="row" style="margin-top:6px;gap:8px"><button class="btn" data-a="lsqzsave" data-id="' + esc(x.id) + '" style="flex:1">حفظ الاختبار</button><button class="btn x" data-a="lsqzdel" data-id="' + esc(x.id) + '" style="flex:1">حذف الاختبار</button></div></div>' : '') +
+        (chOpen === x.id ? '<div style="margin-top:6px"><div class="sub" style="line-height:1.9">اكتب كل علامة في سطر: الوقت ثم مسافة ثم العنوان. مثال:<br>0:40 القانون الأول<br>2:15 مثال محلول<br>1:05:30 ملخص<br><b>تعمل مع فيديوهات يوتيوب فقط.</b></div><textarea id="cht" rows="7" dir="rtl" style="width:100%;margin-top:6px;border-radius:10px;padding:10px;font:inherit;direction:rtl">' + esc(chTxt) + '</textarea><div class="row" style="margin-top:6px;gap:8px"><button class="btn" data-a="lschsave" data-id="' + esc(x.id) + '" style="flex:1">حفظ العلامات</button><button class="btn x" data-a="lschdel" data-id="' + esc(x.id) + '" style="flex:1">مسح العلامات</button></div></div>' : '');
     }).join('');
     h += '<input id="lst" placeholder="عنوان الدرس" value="' + esc(lsT) + '" style="margin-top:8px">' +
       '<input id="lsu" dir="ltr" placeholder="https://youtu.be/..." value="' + esc(lsU) + '" style="margin-top:8px;text-align:left">' +
@@ -1641,6 +1658,41 @@
     fr.readAsText(file);
   }
 
+  // ===== اشتراكات قاربت على الانتهاء =====
+  function exWa(ph, name, title, ms) {
+    var d = String(ph || '').replace(/\D/g, ''); if (d.indexOf('00') === 0) d = d.slice(2); if (d.charAt(0) === '0') d = '963' + d.slice(1);
+    var n = Math.ceil((ms - Date.now()) / 864e5), when = ms > Date.now() ? 'ينتهي بتاريخ ' + sbDate(ms) + ' (بعد ' + n + ' يوم)' : 'انتهى بتاريخ ' + sbDate(ms);
+    var msg = 'السلام عليكم ' + (name || '') + ' 🌿\nنذكّرك بأن اشتراكك في «' + title + '» على منصة هلالي ' + when + '.\nللتجديد: افتح المنصة واختر الدورة ثم ادفع عبر شام كاش، وسيُضاف الوقت لاشتراكك الحالي:\nhttps://hilalymohamed0-dot.github.io/Alhilaly-/platform.html\n\nبالتوفيق ✨\nمعهد الهلالي';
+    return 'https://wa.me/' + d + '?text=' + encodeURIComponent(msg);
+  }
+  function exView() {
+    if (!isAdmin) return '<div class="empty">هذه الصفحة للإدارة فقط.</div>';
+    if (sbList === null) return '<div class="empty">جارٍ التحميل...</div>';
+    var now = Date.now(), rows = [], cs = crList || [], pk = pkList || [], inPack = {};
+    sbList.forEach(function (s) { var m = sbSubs[s.id] || {}; pk.forEach(function (p) { if (m[p.id]) (p.cids || []).forEach(function (c) { if (m[c] && Math.abs(m[c] - m[p.id]) < 864e5) inPack[s.id + '|' + c] = 1; }); }); });
+    sbList.forEach(function (s) {
+      var m = sbSubs[s.id] || {};
+      Object.keys(m).forEach(function (cid) {
+        var d = (m[cid] - now) / 864e5; if (d > 7 || d <= -14 || inPack[s.id + '|' + cid]) return;
+        var c = cs.filter(function (x) { return x.id === cid; })[0], p = pk.filter(function (x) { return x.id === cid; })[0];
+        rows.push({ s: s, ms: m[cid], d: d, t: c ? c.t : p ? 'باقة ' + p.t : cid });
+      });
+    });
+    rows.sort(function (x, y) { return x.ms - y.ms; });
+    function card(r) {
+      var n = Math.ceil(r.d);
+      return '<div class="card"><div class="row" style="gap:8px"><div style="flex:1"><div class="name">' + esc(r.s.n || 'بدون اسم') + '</div><div class="sub" dir="ltr" style="text-align:right">' + esc(r.s.p || r.s.id) + '</div>' +
+        '<div class="sub" style="line-height:1.8">' + esc(r.t) + ' · ' + sbDate(r.ms) + ' · <b>' + (r.d <= 0 ? 'انتهى منذ ' + Math.max(1, Math.ceil(-r.d)) + ' يوم' : n <= 1 ? 'يومان أو أقل' : 'بعد ' + n + ' أيام') + '</b></div></div>' +
+        '<a class="btn" href="' + exWa(r.s.p || r.s.id, r.s.n, r.t, r.ms) + '" target="_blank" rel="noopener" style="text-decoration:none">رسالة تجديد</a></div></div>';
+    }
+    var soon = rows.filter(function (r) { return r.d > 0; }), gone = rows.filter(function (r) { return r.d <= 0; });
+    var h = '<div class="card"><div class="name">اشتراكات قاربت على الانتهاء</div><div class="sub" style="margin-top:4px;line-height:1.8">يظهر هنا من ينتهي اشتراكه خلال 7 أيام، ومن انتهى خلال آخر 14 يوماً. اضغط «رسالة تجديد» فيفتح الواتساب برسالة جاهزة تضغط إرسال فقط.</div></div>';
+    if (!rows.length) return h + '<div class="empty">لا توجد اشتراكات قريبة من الانتهاء الآن 👌</div>';
+    if (soon.length) h += '<div class="name" style="margin:12px 4px 4px">⏰ تنتهي قريباً (' + soon.length + ')</div>' + soon.map(card).join('');
+    if (gone.length) h += '<div class="name" style="margin:12px 4px 4px">⌛ انتهت حديثاً (' + gone.length + ')</div>' + gone.map(card).join('');
+    return h;
+  }
+
   // ===== الإحصائيات وقائمة التجديد =====
   var anLoaded = false, anMsg = '';
   function waNum(p) {
@@ -1716,14 +1768,14 @@
     { id: 'm', t: 'الدراسة', k: [['mk', 'العلامات'], ['sm', 'المذاكرة'], ['sc', 'جدول الحصص']] },
     { id: 'f', t: 'الأقساط', k: [['fe', 'الأقساط']] },
     { id: 'n', t: 'الإعلانات', k: [['an', 'الإعلانات'], ['hw', 'واجبات وامتحانات']] },
-    { id: 'o', t: 'الدورات', k: [['cr', 'الدورات'], ['sb', 'المشتركون'], ['rq', 'طلبات الاشتراك'], ['pk', 'الباقات'], ['nts', 'الملازم'], ['bk', 'النسخ الاحتياطي'], ['stt', 'الإحصائيات']] },
+    { id: 'o', t: 'الدورات', k: [['cr', 'الدورات'], ['sb', 'المشتركون'], ['rq', 'طلبات الاشتراك'], ['ex', 'قرب الانتهاء'], ['pk', 'الباقات'], ['nts', 'الملازم'], ['bk', 'النسخ الاحتياطي'], ['stt', 'الإحصائيات']] },
     { id: 'l', t: 'السجل', k: [['lg', 'سجل التعديلات']] }
   ];
   var lastIn = {};
 
   function render() {
     if (authState !== 'in') { app.innerHTML = authView(); return; }
-    var v = tab === 'st' ? studentsView() : tab === 'at' ? attView() : tab === 'rp' ? repView() : tab === 'mk' ? marksView() : tab === 'fe' ? feesView() : tab === 'an' ? annView() : tab === 'wk' ? wkView() : tab === 'mp' ? mpView() : tab === 'pt' ? portalView() : tab === 'sm' ? smView() : tab === 'hw' ? hwView() : tab === 'fl' ? flView() : tab === 'sc' ? scView() : tab === 'lg' ? lgView() : tab === 'cr' ? crView() : tab === 'sb' ? sbView() : tab === 'rq' ? rqView() : tab === 'stt' ? anView() : tab === 'pk' ? pkView() : tab === 'nts' ? ntView() : tab === 'bk' ? bkView() : stuView();
+    var v = tab === 'st' ? studentsView() : tab === 'at' ? attView() : tab === 'rp' ? repView() : tab === 'mk' ? marksView() : tab === 'fe' ? feesView() : tab === 'an' ? annView() : tab === 'wk' ? wkView() : tab === 'mp' ? mpView() : tab === 'pt' ? portalView() : tab === 'sm' ? smView() : tab === 'hw' ? hwView() : tab === 'fl' ? flView() : tab === 'sc' ? scView() : tab === 'lg' ? lgView() : tab === 'cr' ? crView() : tab === 'sb' ? sbView() : tab === 'rq' ? rqView() : tab === 'stt' ? anView() : tab === 'ex' ? exView() : tab === 'pk' ? pkView() : tab === 'nts' ? ntView() : tab === 'bk' ? bkView() : stuView();
     var ph = '';
     if (tab === 'rp') ph = printHead('تقرير الصف الشهري');
     else if (tab === 'sr' && curStudent()) ph = printHead('تقرير الطالب: ' + curStudent().name, false, stuAll ? 'كل المدة' : 'الشهر: ' + month);
@@ -2096,7 +2148,7 @@
     if (a === 'smdel') { smDel(t.dataset.id); return; }
     if (a === 'smvid') { smVideo(); return; }
     if (a === 'restore') { var rf = document.getElementById('rf'); if (rf) rf.click(); return; }
-    if (a === 'tab') { tab = t.dataset.v; if (tab === 'sm') smLoad(); if (tab === 'cr') crLoad(); if (tab === 'sb') sbLoad(); if (tab === 'rq') rqLoad(); if (tab === 'pk') { pkLoad(); if (crList === null) crLoad(); } if (tab === 'nts') ntLoad(); if (tab === 'stt') anLoad(); }
+    if (a === 'tab') { tab = t.dataset.v; if (tab === 'sm') smLoad(); if (tab === 'cr') crLoad(); if (tab === 'sb') sbLoad(); if (tab === 'rq') rqLoad(); if (tab === 'ex') { sbLoad(); pkLoad(); } if (tab === 'pk') { pkLoad(); if (crList === null) crLoad(); } if (tab === 'nts') ntLoad(); if (tab === 'stt') anLoad(); }
     else if (a === 'smsubj') { smSubj = t.dataset.v; }
     else if (a === 'pksel') { pkCap(); pkSel[t.dataset.v] = !pkSel[t.dataset.v]; render(); return; }
     else if (a === 'pkadd') {
@@ -2187,6 +2239,22 @@
       FX.updateDoc(FX.doc(fs, 'courses', crSel, 'lessons', id), { pv: !lsx.pv }).then(function () {
         crMsg = lsx.pv ? '✓ أُلغيت المعاينة المجانية للدرس.' : '✓ صار الدرس معاينة مجانية لكل الطلاب.'; crLessonsLoad(crSel);
       }).catch(function (e) { crMsg = crErr(e, 'lspv'); crRender(); });
+      return;
+    }
+    else if (a === 'lsch') {
+      crCapture(); var lc = (crLessons || []).filter(function (x) { return x.id === id; })[0];
+      if (chOpen === id) { chOpen = ''; } else { chOpen = id; chTxt = chToText(lc && lc.ch); }
+      crMsg = ''; render(); return;
+    }
+    else if (a === 'lschsave') {
+      crCapture(); var cp = chParse(chTxt);
+      if (cp.err) { alert(cp.err); return; }
+      FX.updateDoc(FX.doc(fs, 'courses', crSel, 'lessons', id), { ch: cp.ch }).then(function () { crMsg = '✓ تم حفظ العلامات (' + cp.ch.length + ').'; chOpen = ''; crLessonsLoad(crSel); }).catch(function (e) { crMsg = crErr(e, 'lschsave'); crRender(); });
+      return;
+    }
+    else if (a === 'lschdel') {
+      if (!confirm('مسح علامات هذا الدرس؟')) return;
+      FX.updateDoc(FX.doc(fs, 'courses', crSel, 'lessons', id), { ch: [] }).then(function () { crMsg = '✓ تم مسح العلامات.'; chOpen = ''; chTxt = ''; crLessonsLoad(crSel); }).catch(function (e) { crMsg = crErr(e, 'lschdel'); crRender(); });
       return;
     }
     else if (a === 'lsqz') {
