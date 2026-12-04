@@ -1569,6 +1569,78 @@
     }).join('');
   }
 
+  // ===== النسخ الاحتياطي لبيانات المنصة =====
+  var bkBusy = false, bkMsg = '';
+  var BK_COLS = ['courses', 'packs', 'notes', 'outs', 'subs', 'reqs', 'prog', 'cfg'];
+  var BK_RESTORE = ['courses', 'packs', 'notes', 'subs', 'prog', 'cfg'];
+  function bkLast() { try { return localStorage.getItem('hlplat_lastbackup') || ''; } catch (e) { return ''; } }
+  function bkDays() { var l = bkLast(); return l ? Math.floor((new Date(today()) - new Date(l)) / 86400000) : 999; }
+  function bkBanner() {
+    if (!isAdmin || bkDays() < 7 || tab === 'bk') return '';
+    var l = bkLast();
+    return '<div class="card" style="border:1px solid #c0392b;background:#fdeeed"><div class="name" style="color:#c0392b">⚠️ حان وقت النسخة الاحتياطية للمنصة</div>' +
+      '<div class="sub" style="margin-top:4px;line-height:1.8">' + (l ? 'مضى ' + bkDays() + ' يوم على آخر نسخة (' + esc(l) + ').' : 'لم تحفظ أي نسخة احتياطية للمنصة بعد.') + '</div>' +
+      '<button class="btn" data-a="bkmake" style="margin-top:8px;width:100%">حفظ نسخة الآن</button></div>';
+  }
+  function bkView() {
+    if (!isAdmin) return '<div class="empty">النسخ الاحتياطي متاح للإدارة فقط.</div>';
+    var l = bkLast();
+    return '<div class="card"><div class="name">النسخة الاحتياطية لبيانات المنصة</div>' +
+      '<div class="sub" style="margin-top:4px;line-height:1.9">تشمل: الدورات والدروس والاختبارات، الباقات، الملازم، الطلاب المسجّلين، الاشتراكات، الطلبات، وتقدّم الطلاب.<br>' + (l ? 'آخر نسخة: ' + esc(l) + (bkDays() > 0 ? ' (قبل ' + bkDays() + ' يوم)' : ' (اليوم)') : '<b style="color:#c0392b">لم تحفظ نسخة بعد</b>') + '</div>' +
+      '<button class="btn" data-a="bkmake" style="margin-top:10px;width:100%"' + (bkBusy ? ' disabled' : '') + '>' + (bkBusy ? 'جارٍ تجهيز النسخة...' : 'حفظ نسخة احتياطية الآن') + '</button>' +
+      '<div class="sub" style="margin-top:8px;line-height:1.8">بعد الحفظ أرسل الملف لنفسك على واتساب أو ارفعه على Drive. ويُنصح بنسخة أسبوعياً.</div></div>' +
+      '<div class="card"><div class="name">استرجاع من نسخة</div>' +
+      '<div class="sub" style="margin-top:4px;line-height:1.9">يعيد الدورات والدروس والباقات والملازم والاشتراكات وتقدّم الطلاب. لا يحذف شيئاً موجوداً، بل يكتب فوق ما يطابقه. أما حسابات الطلاب والطلبات فتبقى في الملف للاطلاع فقط.</div>' +
+      '<button class="btn alt" data-a="bkpick" style="margin-top:10px;width:100%">اختيار ملف نسخة واسترجاعها</button></div>' +
+      (bkMsg ? '<div class="card"><div class="sub" style="line-height:1.8">' + esc(bkMsg) + '</div></div>' : '');
+  }
+  function bkClean(o) {
+    var r = {}; Object.keys(o).forEach(function (k) { var v = o[k]; r[k] = (typeof v === 'string' && v.length > 30000) ? '' : v; }); return r;
+  }
+  function bkMake() {
+    if (!isAdmin || bkBusy || !fs || !FX) return;
+    bkBusy = true; bkMsg = ''; render();
+    var out = { app: 'hilali-platform', v: 1, date: today(), data: {}, lessons: {} };
+    Promise.all(BK_COLS.map(function (n) {
+      return FX.getDocs(FX.collection(fs, n)).then(function (snap) { var a = []; snap.forEach(function (d) { a.push({ id: d.id, d: bkClean(d.data()) }); }); out.data[n] = a; });
+    })).then(function () {
+      return Promise.all(out.data.courses.map(function (c) {
+        return FX.getDocs(FX.collection(fs, 'courses', c.id, 'lessons')).then(function (snap) { var a = []; snap.forEach(function (d) { a.push({ id: d.id, d: bkClean(d.data()) }); }); out.lessons[c.id] = a; });
+      }));
+    }).then(function () {
+      var cnt = 0; Object.keys(out.data).forEach(function (k) { cnt += out.data[k].length; });
+      var blob = new Blob([JSON.stringify(out)], { type: 'application/json' }), fname = 'نسخة احتياطية منصة الهلالي ' + today() + '.json';
+      function mark() { try { localStorage.setItem('hlplat_lastbackup', today()); } catch (e) {} bkBusy = false; bkMsg = '✓ تم تجهيز النسخة (' + cnt + ' عنصراً، ' + out.data.courses.length + ' دورات، ' + out.data.outs.length + ' طالباً مسجّلاً).'; render(); }
+      function dl() { downloadBlob(blob, fname); alert('تم حفظ النسخة في جوالك (التنزيلات). أرسلها لنفسك على واتساب أو ارفعها على Drive.'); mark(); }
+      var file = null; try { file = new File([blob], fname, { type: 'application/json' }); } catch (e) {}
+      if (file && navigator.canShare && navigator.canShare({ files: [file] })) { navigator.share({ files: [file], title: fname }).then(mark, function (e) { if (!e || e.name !== 'AbortError') dl(); else { bkBusy = false; render(); } }); }
+      else dl();
+    }).catch(function (e) { bkBusy = false; bkMsg = crErr(e, 'backup'); render(); });
+  }
+  function bkPick() {
+    var i = document.createElement('input'); i.type = 'file'; i.accept = 'application/json,.json';
+    i.onchange = function () { if (i.files && i.files[0]) bkRestore(i.files[0]); };
+    i.click();
+  }
+  function bkRestore(file) {
+    var fr = new FileReader();
+    fr.onload = function () {
+      var o = null; try { o = JSON.parse(fr.result); } catch (e) {}
+      if (!o || o.app !== 'hilali-platform' || !o.data) { alert('هذا الملف ليس نسخة احتياطية صالحة لمنصة الهلالي.'); return; }
+      var jobs = [], n = 0;
+      BK_RESTORE.forEach(function (c) { (o.data[c] || []).forEach(function (x) { jobs.push([[c, x.id], x.d]); }); });
+      Object.keys(o.lessons || {}).forEach(function (cid) { o.lessons[cid].forEach(function (x) { jobs.push([['courses', cid, 'lessons', x.id], x.d]); }); });
+      if (!jobs.length) { alert('الملف لا يحتوي بيانات للاسترجاع.'); return; }
+      if (!confirm('سيتم كتابة ' + jobs.length + ' عنصراً (تاريخ النسخة: ' + (o.date || '؟') + ') فوق ما يطابقها في المنصة. هل تريد المتابعة؟')) return;
+      bkBusy = true; bkMsg = 'جارٍ الاسترجاع...'; render();
+      var p = Promise.resolve();
+      jobs.forEach(function (j) { p = p.then(function () { n++; return FX.setDoc(FX.doc.apply(null, [fs].concat(j[0])), j[1]); }); });
+      p.then(function () { bkBusy = false; bkMsg = '✓ تم استرجاع ' + n + ' عنصراً.'; render(); }).catch(function (e) { bkBusy = false; bkMsg = 'توقف الاسترجاع بعد ' + n + ' عنصراً. ' + crErr(e, 'restore'); render(); });
+    };
+    fr.onerror = function () { alert('تعذّرت قراءة الملف.'); };
+    fr.readAsText(file);
+  }
+
   // ===== الإحصائيات وقائمة التجديد =====
   var anLoaded = false, anMsg = '';
   function waNum(p) {
@@ -1644,14 +1716,14 @@
     { id: 'm', t: 'الدراسة', k: [['mk', 'العلامات'], ['sm', 'المذاكرة'], ['sc', 'جدول الحصص']] },
     { id: 'f', t: 'الأقساط', k: [['fe', 'الأقساط']] },
     { id: 'n', t: 'الإعلانات', k: [['an', 'الإعلانات'], ['hw', 'واجبات وامتحانات']] },
-    { id: 'o', t: 'الدورات', k: [['cr', 'الدورات'], ['sb', 'المشتركون'], ['rq', 'طلبات الاشتراك'], ['pk', 'الباقات'], ['nts', 'الملازم'], ['stt', 'الإحصائيات']] },
+    { id: 'o', t: 'الدورات', k: [['cr', 'الدورات'], ['sb', 'المشتركون'], ['rq', 'طلبات الاشتراك'], ['pk', 'الباقات'], ['nts', 'الملازم'], ['bk', 'النسخ الاحتياطي'], ['stt', 'الإحصائيات']] },
     { id: 'l', t: 'السجل', k: [['lg', 'سجل التعديلات']] }
   ];
   var lastIn = {};
 
   function render() {
     if (authState !== 'in') { app.innerHTML = authView(); return; }
-    var v = tab === 'st' ? studentsView() : tab === 'at' ? attView() : tab === 'rp' ? repView() : tab === 'mk' ? marksView() : tab === 'fe' ? feesView() : tab === 'an' ? annView() : tab === 'wk' ? wkView() : tab === 'mp' ? mpView() : tab === 'pt' ? portalView() : tab === 'sm' ? smView() : tab === 'hw' ? hwView() : tab === 'fl' ? flView() : tab === 'sc' ? scView() : tab === 'lg' ? lgView() : tab === 'cr' ? crView() : tab === 'sb' ? sbView() : tab === 'rq' ? rqView() : tab === 'stt' ? anView() : tab === 'pk' ? pkView() : tab === 'nts' ? ntView() : stuView();
+    var v = tab === 'st' ? studentsView() : tab === 'at' ? attView() : tab === 'rp' ? repView() : tab === 'mk' ? marksView() : tab === 'fe' ? feesView() : tab === 'an' ? annView() : tab === 'wk' ? wkView() : tab === 'mp' ? mpView() : tab === 'pt' ? portalView() : tab === 'sm' ? smView() : tab === 'hw' ? hwView() : tab === 'fl' ? flView() : tab === 'sc' ? scView() : tab === 'lg' ? lgView() : tab === 'cr' ? crView() : tab === 'sb' ? sbView() : tab === 'rq' ? rqView() : tab === 'stt' ? anView() : tab === 'pk' ? pkView() : tab === 'nts' ? ntView() : tab === 'bk' ? bkView() : stuView();
     var ph = '';
     if (tab === 'rp') ph = printHead('تقرير الصف الشهري');
     else if (tab === 'sr' && curStudent()) ph = printHead('تقرير الطالب: ' + curStudent().name, false, stuAll ? 'كل المدة' : 'الشهر: ' + month);
@@ -1663,7 +1735,7 @@
     function n(g) { return '<button class="' + (cur === g ? 'on' : '') + '" data-a="tab" data-v="' + (lastIn[g.id] || g.k[0][0]) + '">' + g.t + (g.id === 'a' && flN ? ' <span style="background:#c0392b;color:#fff;border-radius:999px;padding:0 6px;font-size:11px">' + flN + '</span>' : '') + '</button>'; }
     var sub = cur && cur.k.length > 1 ? '<div class="subnav noprint">' + cur.k.map(function (x) { return '<button class="chip' + (tab === x[0] ? ' on' : '') + '" data-a="tab" data-v="' + x[0] + '">' + x[1] + (x[0] === 'fl' && flN ? ' (' + flN + ')' : '') + '</button>'; }).join('') + '</div>' : '';
     app.innerHTML = '<header class="brand"><img src="icon-192.png" alt=""><div><h1>معهد الهلالي</h1><span>' + TITLE + cloudHTML() + '</span></div><a class="back" href="index.html">الرئيسية</a></header>' +
-      '<nav>' + GROUPS.filter(grpOk).map(n).join('') + '</nav>' + sub + (tab === 'st' ? '' : backupBanner()) + ph + v;
+      '<nav>' + GROUPS.filter(grpOk).map(n).join('') + '</nav>' + sub + (tab === 'st' ? '' : (COURSES ? bkBanner() : backupBanner())) + ph + v;
   }
 
   function reportHTML(s, all) {
@@ -2017,6 +2089,8 @@
     if (a === 'sendpdf') { sendPDF(t); return; }
     if (a === 'mpnext') { mpSend(t); return; }
     if (a === 'backup') { makeBackup(); return; }
+    if (a === 'bkmake') { bkMake(); return; }
+    if (a === 'bkpick') { bkPick(); return; }
     if (a === 'smpick') { var smi = document.getElementById('smf'); if (smi) smi.click(); return; }
     if (a === 'smup') { smUpload(); return; }
     if (a === 'smdel') { smDel(t.dataset.id); return; }
