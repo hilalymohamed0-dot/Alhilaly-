@@ -75,6 +75,21 @@ button:active{transform:scale(.97)}
 @keyframes wmv{0%{top:8%;left:5%}25%{top:70%;left:40%}50%{top:35%;left:60%}75%{top:75%;left:8%}100%{top:8%;left:5%}}
 
 /* ===== منصة هلالي: ثيم جديد ===== */
+
+.toast{position:fixed;top:calc(16px + env(safe-area-inset-top,0px));left:50%;transform:translate(-50%,-140%);z-index:60;background:#12302e;color:#fff;border-radius:999px;padding:13px 22px;font-weight:600;font-size:14.5px;box-shadow:0 12px 30px #0004;transition:transform .5s cubic-bezier(.2,1.3,.4,1);max-width:90%;text-align:center}
+.toast.on{transform:translate(-50%,0)}
+.strk{background:var(--card);border:1px solid var(--line);border-radius:26px;padding:16px;margin-bottom:6px}
+.strk .t{display:flex;justify-content:space-between;align-items:center;font-weight:600}
+.strk .fl{font-size:15px;color:#e0563a}
+.dys{display:flex;justify-content:space-between;margin-top:12px}
+.dys div{text-align:center;font-size:11px;color:var(--mut);width:13%}
+.dys i{display:grid;place-items:center;width:34px;height:34px;border-radius:50%;margin:0 auto 4px;background:var(--bg);border:1.5px solid var(--line);font-style:normal;font-size:14px;transition:.4s}
+.dys i.on{background:linear-gradient(135deg,#f0b43a,#e0763a);border-color:transparent;color:#fff}
+.dys i.td{box-shadow:0 0 0 3px #f0b43a44}
+.nbx{width:100%;margin-top:6px;border:1.5px solid var(--line);border-radius:16px;padding:12px 14px;font:inherit;font-size:14.5px;background:#fff;color:var(--ink);resize:vertical;line-height:1.8;direction:rtl}
+.nbx:focus{outline:none;border-color:var(--teal)}
+.cert{background:linear-gradient(135deg,#0f5c57,#16857b);color:#fff;border-radius:26px;padding:18px;margin-bottom:10px;text-align:center}
+.cert h3{margin:4px 0 6px;font-size:19px}.cert .btn{background:#e6d3a3;color:#11302e}
 /* ===== شاشة البداية والدخول ===== */
 .intro,.auth{position:fixed;inset:0;z-index:30;background:var(--cream);overflow-y:auto;padding:calc(18px + env(safe-area-inset-top,0px)) 24px calc(24px + env(safe-area-inset-bottom,0px));max-width:520px;margin:auto}
 .intro::before{content:"";position:absolute;inset:0;background:radial-gradient(90% 55% at 70% 40%,#dfeee6,transparent 70%);pointer-events:none}
@@ -458,6 +473,10 @@ input:focus{outline:none;border-color:var(--teal)}
       var srv = (r[3] && r[3].exists()) ? (r[3].data().c || {}) : {}, mg = {};
       [loc, srv].forEach(function (src) { for (var c in src) { mg[c] = mg[c] || {}; for (var l in src[c]) { if ((src[c][l] || 0) > (mg[c][l] || 0)) mg[c][l] = src[c][l]; else if (mg[c][l] === undefined) mg[c][l] = src[c][l]; } } });
       oProg = mg; oProgSave();
+      var sd = (r[3] && r[3].exists()) ? r[3].data() : {}, ld = {}, ln = {};
+      try { ld = JSON.parse(localStorage.getItem('hl_dy_' + ph) || '{}'); ln = JSON.parse(localStorage.getItem('hl_nt_' + ph) || '{}'); } catch (e) {}
+      oDays = {}; [sd.d || {}, ld].forEach(function (m) { for (var k in m) oDays[k] = 1; });
+      oNt = {}; [sd.n || {}, ln].forEach(function (m) { for (var c in m) { oNt[c] = oNt[c] || {}; for (var l in m[c]) oNt[c][l] = m[c][l]; } });
       var ls = {}; try { ls = JSON.parse(localStorage.getItem('hl_sc_' + ph) || '{}'); } catch (e) {}
       var ss = (r[3] && r[3].exists()) ? (r[3].data().s || {}) : {}, sm = {};
       [ls, ss].forEach(function (src) { for (var c in src) { sm[c] = sm[c] || {}; for (var l in src[c]) { if ((src[c][l] || 0) > (sm[c][l] || 0)) sm[c][l] = src[c][l]; } } });
@@ -534,6 +553,7 @@ input:focus{outline:none;border-color:var(--teal)}
   function oMark(cid, lid, val) {
     if (!OUT) return;
     (oProg[cid] = oProg[cid] || {})[lid] = val ? Date.now() : 0; oProgSave();
+    if (val) { oDay(); oCheer(cid); }
     var c = {}; c[cid] = {}; c[cid][lid] = val ? Date.now() : 0;
     FSM.setDoc(FSM.doc(FS, 'prog', OUT.phone), { c: c }, { merge: true }).catch(function (e) { console.log('prog', e); });
   }
@@ -542,6 +562,91 @@ input:focus{outline:none;border-color:var(--teal)}
     var p = list.length ? Math.round(n / list.length * 100) : 0;
     return '<div class="card"><div class="row"><b>تقدّمك في الدورة</b><span class="sub">' + n + ' من ' + list.length + ' · ' + p + '٪</span></div><div class="bar"><i style="width:' + p + '%;background:var(--teal);transition:width .8s"></i></div></div>';
   }
+  var oDays = {}, oNt = {}, oNtT = 0, oToastT = 0;
+  function oToday() { var d = new Date(); return new Date(d - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10); }
+  function oSv(k, v) { try { if (OUT) localStorage.setItem(k + OUT.phone, JSON.stringify(v)); } catch (e) {} }
+  function oToast(msg) {
+    var t = document.getElementById('otoast');
+    if (!t) { t = document.createElement('div'); t.id = 'otoast'; t.className = 'toast'; document.body.appendChild(t); }
+    t.textContent = msg; void t.offsetWidth; t.classList.add('on');
+    clearTimeout(oToastT); oToastT = setTimeout(function () { t.classList.remove('on'); }, 2600);
+  }
+  function oDay() {
+    var d = oToday(); if (oDays[d] || !OUT) return;
+    oDays[d] = 1; oSv('hl_dy_', oDays);
+    var m = {}; m[d] = 1; FSM.setDoc(FSM.doc(FS, 'prog', OUT.phone), { d: m }, { merge: true }).catch(function (e) { console.log('day', e); });
+  }
+  function oStreak() {
+    var n = 0, d = new Date();
+    function key(x) { return new Date(x - x.getTimezoneOffset() * 60000).toISOString().slice(0, 10); }
+    if (!oDays[key(d)]) d = new Date(d.getTime() - 864e5);
+    while (oDays[key(d)]) { n++; d = new Date(d.getTime() - 864e5); }
+    return n;
+  }
+  function oStreakHtml() {
+    var N = ['أح', 'إث', 'ثل', 'أر', 'خم', 'جم', 'سب'], h = '', n = oStreak(), now = new Date();
+    for (var i = 6; i >= 0; i--) {
+      var x = new Date(now.getTime() - i * 864e5), k = new Date(x - x.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+      h += '<div><i class="' + (oDays[k] ? 'on' : '') + (i === 0 ? ' td' : '') + '">' + (oDays[k] ? '✓' : '') + '</i>' + N[x.getDay()] + '</div>';
+    }
+    return '<div class="strk"><div class="t"><span>أيام دراستك</span><span class="fl">🔥 ' + (n ? n + (n === 1 ? ' يوم' : n < 11 ? ' أيام' : ' يوماً') + ' متتالية' : 'ابدأ شعلتك اليوم') + '</span></div><div class="dys">' + h + '</div></div>';
+  }
+  function oNote(cid, lid) { return ((oNt[cid] || {})[lid]) || ''; }
+  function oNoteBox(pl) {
+    return '<div class="name" style="margin-top:14px;font-size:15px">📝 ملاحظاتي على الدرس</div><textarea class="nbx" id="onote" data-nc="' + esc(oCid) + '" data-nl="' + esc(pl.id) + '" rows="4" placeholder="اكتب ما تريد تذكّره من هذا الدرس...">' + esc(oNote(oCid, pl.id)) + '</textarea><div class="sub" style="font-size:12px;margin:2px 0 8px">تُحفظ تلقائياً</div>';
+  }
+  function oCheer(cid) {
+    var n = oDoneCount(cid), tot = (oCid === cid && oLessons) ? oLessons.length : 0;
+    if (tot && n >= tot) { oToast('🎓 مبروك! أتممت الدورة، شهادتك جاهزة'); return; }
+    var M = ['أحسنت! درس جديد في رصيدك ✓', 'ممتاز، كمّل على هذا المنوال 💪', 'خطوة أخرى نحو الامتحان ✨', 'بارك الله فيك، استمر 🌿'];
+    oToast(M[n % M.length]);
+  }
+  function oCertCard(c, list) {
+    if (!list || !list.length || oDoneCount(c.id) < list.length) return '';
+    return '<div class="cert"><div style="font-size:34px">🎓</div><h3>أتممت دورة «' + esc(c.t) + '»</h3><div style="opacity:.85;font-size:13px;margin-bottom:12px">شهادتك جاهزة باسمك</div><button class="btn" data-cert="1">تحميل الشهادة</button></div>';
+  }
+  function oCert() {
+    var c = (oCourses || []).filter(function (z) { return z.id === oCid; })[0];
+    if (!c || !OUT) return;
+    var W = 1600, H = 1130, cv = document.createElement('canvas'); cv.width = W; cv.height = H; var x = cv.getContext('2d');
+    var sc = oSc[c.id] || {}, vals = Object.keys(sc).map(function (k) { return sc[k]; }), avg = vals.length ? Math.round(vals.reduce(function (a, b) { return a + b; }, 0) / vals.length) : 0;
+    var fl = (document.fonts && document.fonts.load) ? document.fonts.load('700 60px "Readex Pro"').catch(function () {}) : Promise.resolve();
+    fl.then(function () { return new Promise(function (res) { var im = new Image(); im.onload = function () { res(im); }; im.onerror = function () { res(null); }; im.src = 'icon-192.png'; }); }).then(function (im) {
+      x.fillStyle = '#fbf5e6'; x.fillRect(0, 0, W, H);
+      x.strokeStyle = '#0f5c57'; x.lineWidth = 18; x.strokeRect(40, 40, W - 80, H - 80);
+      x.strokeStyle = '#d6b46a'; x.lineWidth = 4; x.strokeRect(72, 72, W - 144, H - 144);
+      function star(cx, cy, r) { x.save(); x.translate(cx, cy); x.fillStyle = '#d6b46a'; x.beginPath(); for (var i = 0; i < 16; i++) { var a = i * Math.PI / 8, rr = i % 2 ? r * .55 : r; x.lineTo(Math.cos(a) * rr, Math.sin(a) * rr); } x.closePath(); x.fill(); x.restore(); }
+      [[72, 72], [W - 72, 72], [72, H - 72], [W - 72, H - 72]].forEach(function (p) { star(p[0], p[1], 34); });
+      x.textAlign = 'center'; x.direction = 'rtl'; var F = '"Readex Pro", Tahoma, sans-serif';
+      if (im) x.drawImage(im, W / 2 - 55, 110, 110, 110);
+      x.fillStyle = '#0f5c57'; x.font = '600 38px ' + F; x.fillText('منصة هلالي · معهد الهلالي', W / 2, 270);
+      x.fillStyle = '#c9a24a'; x.font = '700 110px ' + F; x.fillText('شهادة إتمام', W / 2, 400);
+      x.fillStyle = '#72837f'; x.font = '400 40px ' + F; x.fillText('تشهد منصة هلالي بأن الطالب', W / 2, 500);
+      x.fillStyle = '#12302e'; x.font = '700 92px ' + F; x.fillText(OUT.name || '', W / 2, 620);
+      x.strokeStyle = '#d6b46a'; x.lineWidth = 3; x.beginPath(); x.moveTo(W / 2 - 330, 650); x.lineTo(W / 2 + 330, 650); x.stroke();
+      x.fillStyle = '#72837f'; x.font = '400 40px ' + F; x.fillText('قد أتمّ بنجاح دورة', W / 2, 735);
+      x.fillStyle = '#0f5c57'; x.font = '700 66px ' + F; x.fillText(c.t, W / 2, 825);
+      x.fillStyle = '#72837f'; x.font = '400 36px ' + F;
+      x.fillText((c.m ? 'مع الأستاذ ' + c.m + ' · ' : '') + 'أنجز ' + oDoneCount(c.id) + ' دروس' + (avg ? ' · متوسط الاختبارات ' + avg + '٪' : ''), W / 2, 895);
+      x.font = '400 32px ' + F; x.fillText(new Date().toLocaleDateString('ar-SY', { year: 'numeric', month: 'long', day: 'numeric' }), 360, 990);
+      x.fillText('إدارة معهد الهلالي', W - 360, 990);
+      x.strokeStyle = '#c9a24a'; x.lineWidth = 2; [[200, 520], [W - 520, W - 200]].forEach(function (p) { x.beginPath(); x.moveTo(p[0], 955); x.lineTo(p[1], 955); x.stroke(); });
+      cv.toBlob(function (b) {
+        var nm = 'شهادة ' + (OUT.name || '') + '.png', f = null;
+        try { f = new File([b], nm, { type: 'image/png' }); } catch (e) {}
+        if (f && navigator.canShare && navigator.canShare({ files: [f] })) navigator.share({ files: [f], title: 'شهادة إتمام' }).catch(function () {});
+        else { var a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = nm; document.body.appendChild(a); a.click(); setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 4000); }
+      }, 'image/png');
+    });
+  }
+  document.addEventListener('input', function (e) {
+    var t = e.target; if (!t || t.id !== 'onote') return;
+    var c = t.dataset.nc, l = t.dataset.nl; (oNt[c] = oNt[c] || {})[l] = t.value; oSv('hl_nt_', oNt);
+    clearTimeout(oNtT); oNtT = setTimeout(function () {
+      if (!OUT) return; var m = {}; m[c] = {}; m[c][l] = t.value;
+      FSM.setDoc(FSM.doc(FS, 'prog', OUT.phone), { n: m }, { merge: true }).catch(function (e2) { console.log('note', e2); });
+    }, 1200);
+  });
   var oIntro = true, oSl = 0, instEv = null, instMsg = '';
   window.addEventListener('beforeinstallprompt', function (e) { e.preventDefault(); instEv = e; });
   window.addEventListener('appinstalled', function () { instEv = null; instMsg = ''; render(); });
@@ -710,12 +815,12 @@ input:focus{outline:none;border-color:var(--teal)}
     if (pl && pe) {
       var wm = esc((OUT.name || '') + ' · ' + OUT.phone);
       pv = '<div class="card"><div class="name">' + esc(pl.t) + '</div><div class="vwrap"><iframe src="' + esc(pe) + '" allow="encrypted-media; picture-in-picture" referrerpolicy="strict-origin-when-cross-origin"></iframe><div class="wm">' + wm + '</div><div class="wm wm2">' + wm + '</div>' + (pe.indexOf('https://drive.google.com/') === 0 ? '<div class="wb"></div>' : '') + '</div>' +
-        '<div class="sub" style="margin-top:6px;line-height:1.8">الفيديو للمشاهدة داخل التطبيق فقط، واسمك ورقمك ظاهران عليه.</div>' + '<button class="btn" data-done="' + esc(pl.id) + '"' + (pl.q && pl.q.length ? '' : ' data-adv="1"') + '>' + (oDone(oCid, pl.id) ? '✓ مكتمل (اضغط للإلغاء)' : (pl.q && pl.q.length ? 'تمّت المشاهدة ✓' : 'تمّت المشاهدة ✓ والتالي')) + '</button><button class="btn alt" id="oplayx">إغلاق الفيديو</button></div>';
+        '<div class="sub" style="margin-top:6px;line-height:1.8">الفيديو للمشاهدة داخل التطبيق فقط، واسمك ورقمك ظاهران عليه.</div>' + oNoteBox(pl) + '<button class="btn" data-done="' + esc(pl.id) + '"' + (pl.q && pl.q.length ? '' : ' data-adv="1"') + '>' + (oDone(oCid, pl.id) ? '✓ مكتمل (اضغط للإلغاء)' : (pl.q && pl.q.length ? 'تمّت المشاهدة ✓' : 'تمّت المشاهدة ✓ والتالي')) + '</button><button class="btn alt" id="oplayx">إغلاق الفيديو</button></div>';
     }
     if (pl) pv += oQuizHtml(pl);
     return (head ? '<div class="name" style="margin:14px 4px 4px">' + head + '</div>' : '') + pv + list.map(function (x, i) {
       var yt = ytEmbed(x.u);
-      return '<div class="card"><div class="row" style="gap:8px"><div class="name">' + (oDone(oCid, x.id) ? '✅ ' : '') + (i + 1) + '. ' + esc(x.t) + (x.q && x.q.length ? ' <span class="sub">🎯 ' + (((oSc[oCid] || {})[x.id]) ? oSc[oCid][x.id] + '٪' : 'اختبار') + '</span>' : '') + '</div>' +
+      return '<div class="card"><div class="row" style="gap:8px"><div class="name">' + (oNote(oCid, x.id) ? '📝 ' : '') + (oDone(oCid, x.id) ? '✅ ' : '') + (i + 1) + '. ' + esc(x.t) + (x.q && x.q.length ? ' <span class="sub">🎯 ' + (((oSc[oCid] || {})[x.id]) ? oSc[oCid][x.id] + '٪' : 'اختبار') + '</span>' : '') + '</div>' +
         (oAccess((oCourses || []).filter(function (z) { return z.id === oCid; })[0] || {}) && !x.pv ? '<button class="btn sm alt" data-done="' + esc(x.id) + '" style="margin:0">' + (oDone(oCid, x.id) ? 'مكتمل' : 'أنجزت') + '</button>' : '') +
         (yt ? '<button class="btn sm" data-play="' + esc(x.id) + '">▶ مشاهدة</button>' :
           (/^https:\/\//i.test(x.u || '') ? '<a class="btn sm" href="' + esc(x.u) + '" target="_blank" rel="noopener" style="text-decoration:none;display:inline-block;text-align:center;color:#fff">▶ مشاهدة</a>' : '')) + '</div></div>';
@@ -732,7 +837,7 @@ input:focus{outline:none;border-color:var(--teal)}
     if (oLessons === null) return h + '<div class="empty">جارٍ تحميل الدروس...</div>';
     if (!oLessons.length) return h + '<div class="empty">لا توجد دروس في هذه الدورة بعد</div>' + oWaBtn(c);
     if (oAuto) { oAuto = false; var nx = oLessons.filter(function (x) { return !oDone(oCid, x.id); })[0] || oLessons[0]; oPlay = nx.id; }
-    return h + oProgBar(oLessons) + oLessonsHtml(oLessons, '') + oWaBtn(c);
+    return h + oProgBar(oLessons) + oCertCard(c, oLessons) + oLessonsHtml(oLessons, '') + oWaBtn(c);
   }
   function outView() {
     var ic = {home:'<path d="M3 11l9-8 9 8v9a1 1 0 01-1 1h-5v-6H9v6H4a1 1 0 01-1-1z"/>',cs:'<rect x="3" y="5" width="18" height="14" rx="3"/><path d="M10 9l5 3-5 3z"/>',pk:'<path d="M12 3l9 5-9 5-9-5zM3 13l9 5 9-5"/>',nt:'<path d="M4 5a2 2 0 012-2h13v16H6a2 2 0 00-2 2zM4 19a2 2 0 012-2h13"/>',me:'<circle cx="12" cy="8" r="4"/><path d="M4 21c1-5 5-7 8-7s7 2 8 7"/>'};
@@ -754,6 +859,7 @@ input:focus{outline:none;border-color:var(--teal)}
       var rest = all.filter(function (c) { return mine.indexOf(c) < 0; }).slice(0, 6);
       var first = mine[0] || all[0];
       h += '<div class="hero2"><small>أهلاً ' + esc(OUT.name || '') + '</small><h2>' + (mine.length ? 'كمّل من حيث وقفت' : 'ابدأ رحلتك اليوم') + '</h2>' + (mine.length && oDoneCount(first.id) ? '<small style="display:block;margin:-6px 0 12px">أنجزت ' + oDoneCount(first.id) + ' دروس في هذه الدورة</small>' : '') + (first ? '<button class="btn" data-auto="' + (mine.length ? '1' : '') + '" data-oc="' + esc(first.id) + '">' + (mine.length ? 'كمّل: ' + esc(first.t) : 'شاهد درساً مجانياً') + '</button>' : '') + '</div>';
+      h += oStreakHtml();
       if (oCourses === null) h += '<div class="empty">جارٍ تحميل الدورات...</div>';
       if (mine.length) h += '<div class="sec">دوراتي</div><div class="grid2">' + mine.map(tile).join('') + '</div>';
       if (rest.length) h += '<div class="sec">اكتشف</div><div class="grid2">' + rest.map(tile).join('') + '</div>';
@@ -829,7 +935,8 @@ input:focus{outline:none;border-color:var(--teal)}
     else if (t.id === 'ogo') doOut();
     else if (t.id === 'osend') oSendReq();
     else if (t.id === 'oplayx') { oPlay = ''; render(); }
-    else if (t.dataset.play) { oPlay = t.dataset.play; render(); window.scrollTo(0, 0); }
+    else if (t.dataset.cert) { oCert(); return; }
+    else if (t.dataset.play) { oDay(); oPlay = t.dataset.play; render(); window.scrollTo(0, 0); }
     else if (t.id === 'oclose') { oCid = ''; oPlay = ''; oLessons = null; render(); }
     else if (t.dataset.qre) { oQz = { lid: oPlay, ans: {} }; render(); return; }
     else if (t.dataset.qa) {
