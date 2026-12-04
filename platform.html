@@ -141,6 +141,8 @@ input:focus{outline:none;border-color:var(--teal)}
 .pnav button.on{flex:2.3;background:#e6d3a3;color:#11302e;border:0}.pnav button.on span{display:inline}
 .inst{display:block;margin:16px auto 0;border:1.5px solid #12302e;background:#fff;color:#12302e;border-radius:999px;padding:12px 22px;font:600 14.5px "Readex Pro";cursor:pointer}
 .instbox{margin-top:12px;background:#fff;border:1.5px dashed #c9a24a;border-radius:18px;padding:12px 16px;font-size:13.5px;line-height:1.9;color:#12302e;text-align:center}
+.qo{display:block;width:100%;text-align:right;margin-top:8px;padding:12px 14px;border-radius:14px;border:1.5px solid var(--line);background:#fff;color:var(--ink);font:inherit}
+.qo:disabled{opacity:1}
 </style>
 </head>
 <body>
@@ -456,6 +458,10 @@ input:focus{outline:none;border-color:var(--teal)}
       var srv = (r[3] && r[3].exists()) ? (r[3].data().c || {}) : {}, mg = {};
       [loc, srv].forEach(function (src) { for (var c in src) { mg[c] = mg[c] || {}; for (var l in src[c]) { if ((src[c][l] || 0) > (mg[c][l] || 0)) mg[c][l] = src[c][l]; else if (mg[c][l] === undefined) mg[c][l] = src[c][l]; } } });
       oProg = mg; oProgSave();
+      var ls = {}; try { ls = JSON.parse(localStorage.getItem('hl_sc_' + ph) || '{}'); } catch (e) {}
+      var ss = (r[3] && r[3].exists()) ? (r[3].data().s || {}) : {}, sm = {};
+      [ls, ss].forEach(function (src) { for (var c in src) { sm[c] = sm[c] || {}; for (var l in src[c]) { if ((src[c][l] || 0) > (sm[c][l] || 0)) sm[c][l] = src[c][l]; } } });
+      oSc = sm; oScoreSave();
     });
   }
   function oPayCard(c) {
@@ -492,7 +498,36 @@ input:focus{outline:none;border-color:var(--teal)}
   // ==/pay==
 
   // ==out== طلاب الدورات من خارج المعهد
-  var oProg = {}, oAuto = false;
+  var oProg = {}, oAuto = false, oSc = {}, oQz = { lid: '', ans: {} };
+  function oScoreSave() { try { if (OUT) localStorage.setItem('hl_sc_' + OUT.phone, JSON.stringify(oSc)); } catch (e) {} }
+  function oSaveScore(cid, lid, pct) {
+    if (((oSc[cid] || {})[lid] || 0) >= pct) return;
+    (oSc[cid] = oSc[cid] || {})[lid] = pct; oScoreSave();
+    var s = {}; s[cid] = {}; s[cid][lid] = pct;
+    FSM.setDoc(FSM.doc(FS, 'prog', OUT.phone), { s: s }, { merge: true }).catch(function (e) { console.log('score', e); });
+  }
+  function oQuizHtml(pl) {
+    if (!pl.q || !pl.q.length) return '';
+    if (oQz.lid !== pl.id) oQz = { lid: pl.id, ans: {} };
+    var tot = pl.q.length, done = Object.keys(oQz.ans).length;
+    var h = '<div class="card"><div class="name">🎯 اختبر نفسك</div><div class="sub">' + tot + ' أسئلة قصيرة</div>';
+    pl.q.forEach(function (q, qi) {
+      var a = oQz.ans[qi];
+      h += '<div style="margin-top:14px"><div style="font-weight:600;line-height:1.7">' + (qi + 1) + '. ' + esc(q.t) + '</div>';
+      q.o.forEach(function (o, oi) {
+        var st = '';
+        if (a !== undefined) { if (oi === q.a) st = 'background:#e3f4ea;border-color:#3fa46a'; else if (oi === a) st = 'background:#fdeeed;border-color:#c0392b'; }
+        h += '<button class="qo" style="' + st + '" data-qa="' + qi + '_' + oi + '"' + (a !== undefined ? ' disabled' : '') + '>' + esc(o) + '</button>';
+      });
+      h += '</div>';
+    });
+    if (done === tot) {
+      var n = 0; pl.q.forEach(function (q, i) { if (oQz.ans[i] === q.a) n++; });
+      var pct = Math.round(n / tot * 100), best = (oSc[oCid] || {})[pl.id] || pct;
+      h += '<div class="hero2" style="margin:16px 0 0;padding:16px"><h2 style="margin:0 0 4px">' + n + ' من ' + tot + ' · ' + pct + '٪</h2><small>' + (pct === 100 ? 'ممتاز! إجابات كاملة 👏' : pct >= 60 ? 'أحسنت، أنجزت الدرس ✓' : 'حاول مرة ثانية بعد مراجعة الدرس') + ' · أفضل نتيجة ' + best + '٪</small></div><button class="btn alt" data-qre="1">إعادة المحاولة</button>';
+    }
+    return h + '</div>';
+  }
   function oDone(cid, lid) { return ((oProg[cid] || {})[lid] || 0) > 0; }
   function oDoneCount(cid) { var m = oProg[cid] || {}, n = 0; for (var k in m) if (m[k] > 0) n++; return n; }
   function oProgSave() { try { if (OUT) localStorage.setItem('hl_pg_' + OUT.phone, JSON.stringify(oProg)); } catch (e) {} }
@@ -675,11 +710,12 @@ input:focus{outline:none;border-color:var(--teal)}
     if (pl && pe) {
       var wm = esc((OUT.name || '') + ' · ' + OUT.phone);
       pv = '<div class="card"><div class="name">' + esc(pl.t) + '</div><div class="vwrap"><iframe src="' + esc(pe) + '" allow="encrypted-media; picture-in-picture" referrerpolicy="strict-origin-when-cross-origin"></iframe><div class="wm">' + wm + '</div><div class="wm wm2">' + wm + '</div>' + (pe.indexOf('https://drive.google.com/') === 0 ? '<div class="wb"></div>' : '') + '</div>' +
-        '<div class="sub" style="margin-top:6px;line-height:1.8">الفيديو للمشاهدة داخل التطبيق فقط، واسمك ورقمك ظاهران عليه.</div>' + '<button class="btn" data-done="' + esc(pl.id) + '" data-adv="1">' + (oDone(oCid, pl.id) ? '✓ مكتمل (اضغط للإلغاء)' : 'تمّت المشاهدة ✓ والتالي') + '</button><button class="btn alt" id="oplayx">إغلاق الفيديو</button></div>';
+        '<div class="sub" style="margin-top:6px;line-height:1.8">الفيديو للمشاهدة داخل التطبيق فقط، واسمك ورقمك ظاهران عليه.</div>' + '<button class="btn" data-done="' + esc(pl.id) + '"' + (pl.q && pl.q.length ? '' : ' data-adv="1"') + '>' + (oDone(oCid, pl.id) ? '✓ مكتمل (اضغط للإلغاء)' : (pl.q && pl.q.length ? 'تمّت المشاهدة ✓' : 'تمّت المشاهدة ✓ والتالي')) + '</button><button class="btn alt" id="oplayx">إغلاق الفيديو</button></div>';
     }
+    if (pl) pv += oQuizHtml(pl);
     return (head ? '<div class="name" style="margin:14px 4px 4px">' + head + '</div>' : '') + pv + list.map(function (x, i) {
       var yt = ytEmbed(x.u);
-      return '<div class="card"><div class="row" style="gap:8px"><div class="name">' + (oDone(oCid, x.id) ? '✅ ' : '') + (i + 1) + '. ' + esc(x.t) + '</div>' +
+      return '<div class="card"><div class="row" style="gap:8px"><div class="name">' + (oDone(oCid, x.id) ? '✅ ' : '') + (i + 1) + '. ' + esc(x.t) + (x.q && x.q.length ? ' <span class="sub">🎯 ' + (((oSc[oCid] || {})[x.id]) ? oSc[oCid][x.id] + '٪' : 'اختبار') + '</span>' : '') + '</div>' +
         (oAccess((oCourses || []).filter(function (z) { return z.id === oCid; })[0] || {}) && !x.pv ? '<button class="btn sm alt" data-done="' + esc(x.id) + '" style="margin:0">' + (oDone(oCid, x.id) ? 'مكتمل' : 'أنجزت') + '</button>' : '') +
         (yt ? '<button class="btn sm" data-play="' + esc(x.id) + '">▶ مشاهدة</button>' :
           (/^https:\/\//i.test(x.u || '') ? '<a class="btn sm" href="' + esc(x.u) + '" target="_blank" rel="noopener" style="text-decoration:none;display:inline-block;text-align:center;color:#fff">▶ مشاهدة</a>' : '')) + '</div></div>';
@@ -795,6 +831,19 @@ input:focus{outline:none;border-color:var(--teal)}
     else if (t.id === 'oplayx') { oPlay = ''; render(); }
     else if (t.dataset.play) { oPlay = t.dataset.play; render(); window.scrollTo(0, 0); }
     else if (t.id === 'oclose') { oCid = ''; oPlay = ''; oLessons = null; render(); }
+    else if (t.dataset.qre) { oQz = { lid: oPlay, ans: {} }; render(); return; }
+    else if (t.dataset.qa) {
+      var pr = t.dataset.qa.split('_'), ql = (oLessons || []).filter(function (x) { return x.id === oPlay; })[0];
+      if (ql && ql.q && oQz.lid === ql.id && oQz.ans[pr[0]] === undefined) {
+        oQz.ans[pr[0]] = +pr[1];
+        if (Object.keys(oQz.ans).length === ql.q.length) {
+          var good = 0; ql.q.forEach(function (q, i) { if (oQz.ans[i] === q.a) good++; });
+          var pc = Math.round(good / ql.q.length * 100); oSaveScore(oCid, ql.id, pc);
+          if (pc >= 60 && !oDone(oCid, ql.id)) oMark(oCid, ql.id, true);
+        }
+      }
+      render(); return;
+    }
     else if (t.dataset.done) {
       var dl = t.dataset.done, was = oDone(oCid, dl); oMark(oCid, dl, !was);
       if (!was && t.dataset.adv && oLessons) { var ix = -1; oLessons.forEach(function (x, k) { if (x.id === dl) ix = k; }); oPlay = (oLessons[ix + 1] && oLessons[ix + 1].id) || ''; }

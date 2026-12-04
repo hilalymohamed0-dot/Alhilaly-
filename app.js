@@ -1317,7 +1317,24 @@
   // ===== منصة الدورات (للطلاب من خارج المعهد) =====
   var crList = null, crLessons = null, crSel = '', crMsg = '', crT = '', crD = '', crP = '', lsT = '', lsU = '', crS = '', crM = '', crL = '';
   var sbList = null, sbSubs = {}, sbOpen = '', sbCourse = '', sbDur = 30, sbMsg = '';
+  var qzOpen = '', qzTxt = '';
+  function qzToText(q) { return (q || []).map(function (x) { return x.t + '\n' + x.o.map(function (o, i) { return (i === x.a ? '*' : '') + o; }).join('\n'); }).join('\n\n'); }
+  function qzParse(txt) {
+    var blocks = String(txt || '').replace(/\r/g, '').split(/\n\s*\n/).map(function (b) { return b.trim(); }).filter(Boolean), out = [];
+    for (var i = 0; i < blocks.length; i++) {
+      var ln = blocks[i].split('\n').map(function (z) { return z.trim(); }).filter(Boolean);
+      if (ln.length < 3 || ln.length > 6) return { err: 'السؤال ' + (i + 1) + ': اكتب السؤال في سطر ثم من 2 إلى 5 خيارات، كل خيار في سطر.' };
+      var opts = ln.slice(1), ok = -1, cnt = 0;
+      opts = opts.map(function (o, k) { if (o.charAt(0) === '*') { ok = k; cnt++; return o.slice(1).trim(); } return o; });
+      if (cnt !== 1) return { err: 'السؤال ' + (i + 1) + ': ضع علامة * قبل الجواب الصحيح (جواب واحد فقط).' };
+      out.push({ t: ln[0], o: opts, a: ok });
+    }
+    if (!out.length) return { err: 'اكتب سؤالاً واحداً على الأقل.' };
+    if (out.length > 10) return { err: 'الحد الأقصى 10 أسئلة للدرس.' };
+    return { q: out };
+  }
   function crCapture() {
+    var qz1 = document.getElementById('qzt'); if (qz1) qzTxt = qz1.value;
     var a = document.getElementById('crt'), b = document.getElementById('crd'), c = document.getElementById('crp'), d = document.getElementById('lst'), e = document.getElementById('lsu');
     if (a) crT = a.value; if (b) crD = b.value; if (c) crP = c.value; if (d) lsT = d.value; if (e) lsU = e.value;
     var f1 = document.getElementById('crs'), f2 = document.getElementById('crm'); if (f1) crS = f1.value; if (f2) crM = f2.value;
@@ -1348,7 +1365,8 @@
     if (crLessons === null) h += '<div class="sub">جارٍ تحميل الدروس...</div>';
     else if (!crLessons.length) h += '<div class="sub">لا توجد دروس بعد.</div>';
     else h += crLessons.map(function (x, i) {
-      return '<div class="row" style="margin-top:6px;gap:8px"><div class="sub" style="flex:1;line-height:1.7">' + (i + 1) + '. <b>' + esc(x.t) + '</b>' + (x.pv ? ' <span class="sub">🎁 معاينة مجانية</span>' : '') + '</div><button class="btn x" data-a="lspv" data-id="' + esc(x.id) + '">' + (x.pv ? 'إلغاء المعاينة' : 'معاينة مجانية') + '</button><button class="btn x" data-a="lsdel" data-id="' + esc(x.id) + '">حذف</button></div>';
+      return '<div class="row" style="margin-top:6px;gap:8px"><div class="sub" style="flex:1;line-height:1.7">' + (i + 1) + '. <b>' + esc(x.t) + '</b>' + (x.pv ? ' <span class="sub">🎁 معاينة مجانية</span>' : '') + '</div><button class="btn x" data-a="lspv" data-id="' + esc(x.id) + '">' + (x.pv ? 'إلغاء المعاينة' : 'معاينة مجانية') + '</button><button class="btn x" data-a="lsqz" data-id="' + esc(x.id) + '">اختبار' + (x.q && x.q.length ? ' (' + x.q.length + ')' : '') + '</button><button class="btn x" data-a="lsdel" data-id="' + esc(x.id) + '">حذف</button></div>' +
+        (qzOpen === x.id ? '<div style="margin-top:6px"><div class="sub" style="line-height:1.9">اكتب كل سؤال في سطر، ثم الخيارات كل خيار في سطر، وضع <b>*</b> قبل الجواب الصحيح. اترك سطراً فارغاً بين الأسئلة.<br>مثال:<br>ما نهاية 2x عندما x→3؟<br>5<br>*6<br>9</div><textarea id="qzt" rows="10" style="width:100%;margin-top:6px;border-radius:10px;padding:10px;font:inherit;direction:rtl">' + esc(qzTxt) + '</textarea><div class="row" style="margin-top:6px;gap:8px"><button class="btn" data-a="lsqzsave" data-id="' + esc(x.id) + '" style="flex:1">حفظ الاختبار</button><button class="btn x" data-a="lsqzdel" data-id="' + esc(x.id) + '" style="flex:1">حذف الاختبار</button></div></div>' : '');
     }).join('');
     h += '<input id="lst" placeholder="عنوان الدرس" value="' + esc(lsT) + '" style="margin-top:8px">' +
       '<input id="lsu" dir="ltr" placeholder="https://youtu.be/..." value="' + esc(lsU) + '" style="margin-top:8px;text-align:left">' +
@@ -2095,6 +2113,22 @@
       FX.updateDoc(FX.doc(fs, 'courses', crSel, 'lessons', id), { pv: !lsx.pv }).then(function () {
         crMsg = lsx.pv ? '✓ أُلغيت المعاينة المجانية للدرس.' : '✓ صار الدرس معاينة مجانية لكل الطلاب.'; crLessonsLoad(crSel);
       }).catch(function (e) { crMsg = crErr(e, 'lspv'); crRender(); });
+      return;
+    }
+    else if (a === 'lsqz') {
+      crCapture(); var lq = (crLessons || []).filter(function (x) { return x.id === id; })[0];
+      if (qzOpen === id) { qzOpen = ''; } else { qzOpen = id; qzTxt = qzToText(lq && lq.q); }
+      crMsg = ''; render(); return;
+    }
+    else if (a === 'lsqzsave') {
+      crCapture(); var qp = qzParse(qzTxt);
+      if (qp.err) { alert(qp.err); return; }
+      FX.updateDoc(FX.doc(fs, 'courses', crSel, 'lessons', id), { q: qp.q }).then(function () { crMsg = '✓ تم حفظ الاختبار (' + qp.q.length + ' أسئلة).'; qzOpen = ''; crLessonsLoad(crSel); }).catch(function (e) { crMsg = crErr(e, 'lsqzsave'); crRender(); });
+      return;
+    }
+    else if (a === 'lsqzdel') {
+      if (!confirm('حذف اختبار هذا الدرس؟')) return;
+      FX.updateDoc(FX.doc(fs, 'courses', crSel, 'lessons', id), { q: [] }).then(function () { crMsg = '✓ تم حذف الاختبار.'; qzOpen = ''; qzTxt = ''; crLessonsLoad(crSel); }).catch(function (e) { crMsg = crErr(e, 'lsqzdel'); crRender(); });
       return;
     }
     else if (a === 'lsdel') {
