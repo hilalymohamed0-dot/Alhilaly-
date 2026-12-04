@@ -96,6 +96,17 @@ button:active{transform:scale(.97)}
 .chs button.on{background:var(--teal);color:#fff;border-color:var(--teal)}.chs button.on b{color:#e6d3a3}
 .exp{background:#fff4d6;border:1.5px solid #f0b43a;border-radius:22px;padding:14px 16px;margin-bottom:10px;display:flex;align-items:center;gap:10px;line-height:1.7;font-size:14px}
 .exp span{flex:1}.exp .btn{margin:0;padding:9px 16px}
+.rgoal{display:flex;align-items:center;gap:14px}
+.rgoal svg{width:62px;height:62px;flex:none;transform:rotate(-90deg) scaleX(-1)}
+.rgoal .tx{flex:1;line-height:1.7;font-size:14px}.rgoal .tx b{font-size:16px}
+.rgoal .pm{display:flex;gap:6px}.rgoal .pm button{width:34px;height:34px;border-radius:50%;border:1.5px solid var(--line);background:#fff;font-size:18px;cursor:pointer}
+.bdg{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin:8px 0 14px}
+.bdg div{text-align:center;font-size:11px;line-height:1.5;color:var(--ink);background:#fff;border:1.5px solid var(--line);border-radius:18px;padding:10px 4px}
+.bdg div i{display:block;font-style:normal;font-size:26px;margin-bottom:2px}
+.bdg div.off{opacity:.38;filter:grayscale(1)}
+.plan input{width:100%;margin-top:6px;border-radius:14px;border:1.5px solid var(--line);padding:10px 12px;font:inherit}
+.mistc{background:#fff4ef;border:1.5px solid #f2b6a2;border-radius:22px;padding:14px 16px;margin-bottom:10px;display:flex;align-items:center;gap:10px;line-height:1.7;font-size:14px}
+.mistc span{flex:1}.mistc .btn{margin:0;padding:9px 16px}
 /* ===== شاشة البداية والدخول ===== */
 .intro,.auth{position:fixed;inset:0;z-index:30;background:var(--cream);overflow-y:auto;padding:calc(18px + env(safe-area-inset-top,0px)) 24px calc(24px + env(safe-area-inset-bottom,0px));max-width:520px;margin:auto}
 .intro::before{content:"";position:absolute;inset:0;background:radial-gradient(90% 55% at 70% 40%,#dfeee6,transparent 70%);pointer-events:none}
@@ -483,6 +494,11 @@ input:focus{outline:none;border-color:var(--teal)}
       try { ld = JSON.parse(localStorage.getItem('hl_dy_' + ph) || '{}'); ln = JSON.parse(localStorage.getItem('hl_nt_' + ph) || '{}'); } catch (e) {}
       oDays = {}; [sd.d || {}, ld].forEach(function (m) { for (var k in m) oDays[k] = 1; });
       oNt = {}; [sd.n || {}, ln].forEach(function (m) { for (var c in m) { oNt[c] = oNt[c] || {}; for (var l in m[c]) oNt[c][l] = m[c][l]; } });
+      var lm = {}, lb = {}, lg = '', lx = '';
+      try { lm = JSON.parse(localStorage.getItem('hl_mi_' + ph) || '{}'); lb = JSON.parse(localStorage.getItem('hl_bd_' + ph) || '{}'); lg = localStorage.getItem('hl_gl_' + ph) || ''; lx = JSON.parse(localStorage.getItem('hl_ex_' + ph) || '""'); } catch (e) {}
+      var sm = sd.m || {}; oMi = {}; [sm, lm].forEach(function (m) { for (var k in m) if (m[k]) oMi[k] = m[k]; }); for (var k2 in sm) if (sm[k2] === null) delete oMi[k2];
+      oBdg = {}; [sd.b || {}, lb].forEach(function (m) { for (var k in m) oBdg[k] = m[k]; });
+      oGoal = +(sd.g || lg || 5) || 5; oExam = sd.x || lx || oExam;
       var ls = {}; try { ls = JSON.parse(localStorage.getItem('hl_sc_' + ph) || '{}'); } catch (e) {}
       var ss = (r[3] && r[3].exists()) ? (r[3].data().s || {}) : {}, sm = {};
       [ls, ss].forEach(function (src) { for (var c in src) { sm[c] = sm[c] || {}; for (var l in src[c]) { if ((src[c][l] || 0) > (sm[c][l] || 0)) sm[c][l] = src[c][l]; } } });
@@ -559,7 +575,7 @@ input:focus{outline:none;border-color:var(--teal)}
   function oMark(cid, lid, val) {
     if (!OUT) return;
     (oProg[cid] = oProg[cid] || {})[lid] = val ? Date.now() : 0; oProgSave();
-    if (val) { oDay(); oCheer(cid); }
+    if (val) { oDay(); oCheer(cid); oBadgeCheck(); }
     var c = {}; c[cid] = {}; c[cid][lid] = val ? Date.now() : 0;
     FSM.setDoc(FSM.doc(FS, 'prog', OUT.phone), { c: c }, { merge: true }).catch(function (e) { console.log('prog', e); });
   }
@@ -603,7 +619,7 @@ input:focus{outline:none;border-color:var(--teal)}
   }
   function oCheer(cid) {
     var n = oDoneCount(cid), tot = (oCid === cid && oLessons) ? oLessons.length : 0;
-    if (tot && n >= tot) { oToast('🎓 مبروك! أتممت الدورة، شهادتك جاهزة'); return; }
+    if (tot && n >= tot) { oToast('🎓 مبروك! أتممت الدورة، شهادتك جاهزة'); oEarn('course'); return; }
     var M = ['أحسنت! درس جديد في رصيدك ✓', 'ممتاز، كمّل على هذا المنوال 💪', 'خطوة أخرى نحو الامتحان ✨', 'بارك الله فيك، استمر 🌿'];
     oToast(M[n % M.length]);
   }
@@ -679,6 +695,97 @@ input:focus{outline:none;border-color:var(--teal)}
     var d = oDaysLeft(c.id); if (d === null || d > 7 || !c.p) return '';
     return '<div class="exp" style="display:block"><span>⏰ اشتراكك ينتهي بعد ' + d + (d === 1 ? ' يوم' : ' أيام') + '. جدّد الآن ويُضاف الوقت لاشتراكك الحالي.</span></div>' + oPayCard(c);
   }
+  var oMi = {}, oGoal = 5, oExam = '2027-06-20', oBdg = {}, oRun = null, oRunT = 0;
+  var BD = [['first', '🌱', 'أول درس'], ['d5', '📘', '5 دروس'], ['d25', '📚', '25 درساً'], ['s3', '🔥', '3 أيام متتالية'], ['s7', '🏅', 'أسبوع متواصل'], ['q100', '🎯', 'نتيجة 100٪'], ['mock', '📝', 'امتحان تجريبي'], ['course', '🎓', 'إنهاء دورة']];
+  function oPut(o) { if (OUT) FSM.setDoc(FSM.doc(FS, 'prog', OUT.phone), o, { merge: true }).catch(function (e) { console.log('put', e); }); }
+  function oShuf(a) { a = a.slice(); for (var i = a.length - 1; i > 0; i--) { var j = Math.floor(Math.random() * (i + 1)), t = a[i]; a[i] = a[j]; a[j] = t; } return a; }
+  function oMiCount() { return Object.keys(oMi).length; }
+  function oAddMist(q) {
+    if (!q || !q.k || oMi[q.k]) return;
+    oMi[q.k] = { t: q.t, o: q.o, a: q.a, c: q.c, l: q.l, k: q.k }; oSv('hl_mi_', oMi);
+    var m = {}; m[q.k] = oMi[q.k]; oPut({ m: m });
+  }
+  function oDelMist(k) { if (!oMi[k]) return; delete oMi[k]; oSv('hl_mi_', oMi); var m = {}; m[k] = null; oPut({ m: m }); }
+  function oMistCard() {
+    var n = oMiCount(); if (!n) return '';
+    return '<div class="mistc"><span>📒 في دفتر أخطائي <b>' + n + '</b> ' + (n === 1 ? 'سؤال' : 'أسئلة') + ' تحتاج مراجعة.</span><button class="btn" data-mist="1">راجع</button></div>';
+  }
+  function oEarn(id) {
+    if (oBdg[id] || !OUT) return; oBdg[id] = Date.now(); oSv('hl_bd_', oBdg);
+    var b = {}; b[id] = oBdg[id]; oPut({ b: b });
+    var d = BD.filter(function (x) { return x[0] === id; })[0];
+    setTimeout(function () { oToast('🏅 وسام جديد: ' + (d ? d[2] : '')); }, 2900);
+  }
+  function oBadgeCheck() {
+    var n = 0, best = 0, c, l; for (c in oProg) n += oDoneCount(c); for (c in oSc) for (l in oSc[c]) best = Math.max(best, oSc[c][l] || 0);
+    var st = oStreak();
+    if (n >= 1) oEarn('first'); if (n >= 5) oEarn('d5'); if (n >= 25) oEarn('d25');
+    if (st >= 3) oEarn('s3'); if (st >= 7) oEarn('s7'); if (best >= 100) oEarn('q100');
+  }
+  function oBadgesHtml() {
+    return '<div class="name" style="margin:14px 4px 4px">🏅 أوسمتي</div><div class="bdg">' + BD.map(function (b) { return '<div class="' + (oBdg[b[0]] ? '' : 'off') + '"><i>' + b[1] + '</i>' + b[2] + '</div>'; }).join('') + '</div>';
+  }
+  function oWeekCount() {
+    var d = new Date(), diff = (d.getDay() + 1) % 7, st = new Date(d.getFullYear(), d.getMonth(), d.getDate() - diff).getTime(), n = 0, c, l;
+    for (c in oProg) for (l in oProg[c]) if ((oProg[c][l] || 0) >= st) n++;
+    return n;
+  }
+  function oGoalHtml() {
+    var n = oWeekCount(), p = Math.min(1, n / oGoal), ok = n >= oGoal;
+    return '<div class="strk"><div class="rgoal"><svg viewBox="0 0 62 62"><circle cx="31" cy="31" r="25" fill="none" stroke="#e3e8e1" stroke-width="7"/><circle cx="31" cy="31" r="25" fill="none" stroke="' + (ok ? '#3fa46a' : '#f0b43a') + '" stroke-width="7" stroke-linecap="round" stroke-dasharray="157" stroke-dashoffset="' + Math.round(157 * (1 - p)) + '" style="transition:stroke-dashoffset .9s"/></svg>' +
+      '<div class="tx"><b>هدفك الأسبوعي</b><br>' + (ok ? '🎉 حققت هدفك! ' : '') + n + ' من ' + oGoal + ' دروس هذا الأسبوع</div><div class="pm"><button data-gl="1" aria-label="زيادة">+</button><button data-gl="-1" aria-label="إنقاص">−</button></div></div></div>';
+  }
+  function oPlanCard(c, list) {
+    var rem = list.length - oDoneCount(c.id), days = Math.round((new Date(oExam + 'T00:00:00') - new Date(oToday() + 'T00:00:00')) / 864e5), msg;
+    if (rem <= 0) msg = 'أنهيت كل دروس الدورة ✓ راجع دفتر أخطائك وجرّب الامتحان التجريبي.';
+    else if (days <= 0) msg = 'حان موعد الامتحان! ركّز الآن على المراجعة.';
+    else { var per = Math.ceil(rem / days); msg = 'باقي <b>' + rem + '</b> درس و<b>' + days + '</b> يوم، فادرس <b>' + per + '</b> ' + (per === 1 ? 'درساً' : per < 11 ? 'دروس' : 'درساً') + ' يومياً لتنهي المنهج في وقته.'; }
+    return '<div class="card plan"><div class="name">📅 خطتك للامتحان</div><div class="sub" style="line-height:1.9;margin-top:4px">' + msg + '</div><div class="sub" style="margin-top:8px">موعد امتحانك:</div><input type="date" id="oexd" value="' + esc(oExam) + '"></div>';
+  }
+  function oMockCard(list) {
+    var n = 0; list.forEach(function (x) { n += (x.q || []).length; });
+    if (n < 5) return '';
+    return '<div class="card"><div class="row"><div style="flex:1"><div class="name">📝 امتحان تجريبي</div><div class="sub">10 أسئلة عشوائية من اختبارات الدورة خلال 15 دقيقة</div></div><button class="btn" data-mock="1" style="margin:0">ابدأ</button></div></div>';
+  }
+  function oRunStart(kind, qs, mins) {
+    clearInterval(oRunT);
+    oRun = { kind: kind, qs: qs, i: 0, ans: [], ends: mins ? Date.now() + mins * 60000 : 0, fin: false };
+    if (mins) oRunT = setInterval(function () {
+      if (!oRun || oRun.fin) { clearInterval(oRunT); return; }
+      var left = Math.max(0, Math.round((oRun.ends - Date.now()) / 1000)), e = document.getElementById('orT');
+      if (e) e.textContent = '⏱ ' + oFmt(left);
+      if (left <= 0) oRunFinish();
+    }, 1000);
+    render(); window.scrollTo(0, 0);
+  }
+  function oRunFinish() {
+    if (!oRun || oRun.fin) return; clearInterval(oRunT); oRun.fin = true;
+    if (oRun.kind === 'mock') oEarn('mock');
+    oBadgeCheck(); render(); window.scrollTo(0, 0);
+  }
+  function oRunView() {
+    var r = oRun, n = 0, tot = r.qs.length, mock = r.kind === 'mock';
+    if (r.fin) {
+      r.qs.forEach(function (q, i) { if (r.ans[i] === q.a) n++; });
+      var pct = Math.round(n / tot * 100), wrong = r.qs.filter(function (q, i) { return r.ans[i] !== q.a; }).length;
+      return '<div class="hero2"><small>' + (mock ? 'نتيجة الامتحان التجريبي' : 'نتيجة مراجعة الأخطاء') + '</small><h2>' + n + ' من ' + tot + ' · ' + pct + '٪</h2><small>' + (pct >= 85 ? 'ممتاز! جاهز للامتحان 👏' : pct >= 60 ? 'جيد، كرّر المراجعة لتتقن' : 'لا بأس، راجع الدروس وأعد المحاولة') + '</small></div>' +
+        (wrong ? '<div class="card"><div class="sub" style="line-height:1.9">الأسئلة التي لم تُجب عنها صحيحاً محفوظة في «دفتر أخطائي» لتعيد حلها لاحقاً.</div></div>' : '') +
+        '<button class="btn" data-rend="1" style="width:100%">رجوع</button>';
+    }
+    var q = r.qs[r.i], a = r.ans[r.i], left = r.ends ? Math.max(0, Math.round((r.ends - Date.now()) / 1000)) : 0;
+    var h = '<div class="card"><div class="row" style="gap:8px"><b style="flex:1">' + (mock ? '📝 امتحان تجريبي' : '📒 مراجعة أخطائي') + '</b><span class="sub">' + (r.i + 1) + ' / ' + tot + '</span>' + (r.ends ? '<span class="sub" id="orT">⏱ ' + oFmt(left) + '</span>' : '') + '</div><div class="bar"><i style="width:' + Math.round(r.i / tot * 100) + '%;background:var(--teal)"></i></div></div>' +
+      '<div class="card"><div style="font-weight:600;line-height:1.8">' + esc(q.t) + '</div>';
+    q.o.forEach(function (o, oi) {
+      var st = ''; if (a !== undefined) { if (oi === q.a) st = 'background:#e3f4ea;border-color:#3fa46a'; else if (oi === a) st = 'background:#fdeeed;border-color:#c0392b'; }
+      h += '<button class="qo" style="' + st + '" data-rp="' + oi + '"' + (a !== undefined ? ' disabled' : '') + '>' + esc(o) + '</button>';
+    });
+    if (a !== undefined) h += '<button class="btn" data-rnx="1" style="width:100%;margin-top:12px">' + (r.i === tot - 1 ? 'عرض النتيجة' : 'التالي') + '</button>';
+    return h + '</div><button class="btn alt" data-rend="1" style="width:100%">إنهاء والرجوع</button>';
+  }
+  document.addEventListener('change', function (e) {
+    var t = e.target; if (!t || t.id !== 'oexd' || !t.value) return;
+    oExam = t.value; oSv('hl_ex_', oExam); oPut({ x: oExam }); render();
+  });
   var oIntro = true, oSl = 0, instEv = null, instMsg = '';
   window.addEventListener('beforeinstallprompt', function (e) { e.preventDefault(); instEv = e; });
   window.addEventListener('appinstalled', function () { instEv = null; instMsg = ''; render(); });
@@ -870,7 +977,7 @@ input:focus{outline:none;border-color:var(--teal)}
     if (oLessons === null) return h + '<div class="empty">جارٍ تحميل الدروس...</div>';
     if (!oLessons.length) return h + '<div class="empty">لا توجد دروس في هذه الدورة بعد</div>' + oWaBtn(c);
     if (oAuto) { oAuto = false; var nx = oLessons.filter(function (x) { return !oDone(oCid, x.id); })[0] || oLessons[0]; oPlay = nx.id; }
-    return h + oRenewCard(c) + oProgBar(oLessons) + oCertCard(c, oLessons) + oLessonsHtml(oLessons, '') + oWaBtn(c);
+    return h + oRenewCard(c) + oProgBar(oLessons) + oPlanCard(c, oLessons) + oMockCard(oLessons) + oCertCard(c, oLessons) + oLessonsHtml(oLessons, '') + oWaBtn(c);
   }
   function outView() {
     var ic = {home:'<path d="M3 11l9-8 9 8v9a1 1 0 01-1 1h-5v-6H9v6H4a1 1 0 01-1-1z"/>',cs:'<rect x="3" y="5" width="18" height="14" rx="3"/><path d="M10 9l5 3-5 3z"/>',pk:'<path d="M12 3l9 5-9 5-9-5zM3 13l9 5 9-5"/>',nt:'<path d="M4 5a2 2 0 012-2h13v16H6a2 2 0 00-2 2zM4 19a2 2 0 012-2h13"/>',me:'<circle cx="12" cy="8" r="4"/><path d="M4 21c1-5 5-7 8-7s7 2 8 7"/>'};
@@ -882,17 +989,18 @@ input:focus{outline:none;border-color:var(--teal)}
     }
     var h = '', all = oCourses || [];
     if (oMsg) h += '<div class="card"><div class="sub" style="line-height:1.8">' + esc(oMsg) + '</div></div>';
+    if (oRun) return h + oRunView();
     if (oCid) return h + oCourseView();
     if (oTab === 'packs') h += oPid ? packDetail() : '<div class="sec" style="font-size:24px;margin-top:6px">الباقات</div>' + packsView();
     else if (oTab === 'notes') h += '<div class="sec" style="font-size:24px;margin-top:6px">الملازم</div>' + notesView();
     else if (oTab === 'courses') h += '<div class="sec" style="font-size:24px;margin-top:6px">الدورات</div>' + oListView();
-    else if (oTab === 'me') h += '<div class="sec" style="font-size:24px;margin-top:6px">حسابي</div><div class="card"><div class="name">' + esc(OUT.name || '') + '</div><div class="sub" style="margin-top:4px;direction:ltr;text-align:right">' + esc(OUT.phone || '') + '</div></div>' + instBtn() + '<button class="btn alt" id="out" style="margin-top:12px">تسجيل الخروج</button>';
+    else if (oTab === 'me') h += '<div class="sec" style="font-size:24px;margin-top:6px">حسابي</div><div class="card"><div class="name">' + esc(OUT.name || '') + '</div><div class="sub" style="margin-top:4px;direction:ltr;text-align:right">' + esc(OUT.phone || '') + '</div></div>' + oBadgesHtml() + instBtn() + '<button class="btn alt" id="out" style="margin-top:12px">تسجيل الخروج</button>';
     else {
       var mine = all.filter(function (c) { return c.p && (oSubs[c.id] || 0) > Date.now(); });
       var rest = all.filter(function (c) { return mine.indexOf(c) < 0; }).slice(0, 6);
       var first = mine[0] || all[0];
       h += '<div class="hero2"><small>أهلاً ' + esc(OUT.name || '') + '</small><h2>' + (mine.length ? 'كمّل من حيث وقفت' : 'ابدأ رحلتك اليوم') + '</h2>' + (mine.length && oDoneCount(first.id) ? '<small style="display:block;margin:-6px 0 12px">أنجزت ' + oDoneCount(first.id) + ' دروس في هذه الدورة</small>' : '') + (first ? '<button class="btn" data-auto="' + (mine.length ? '1' : '') + '" data-oc="' + esc(first.id) + '">' + (mine.length ? 'كمّل: ' + esc(first.t) : 'شاهد درساً مجانياً') + '</button>' : '') + '</div>';
-      h += oExpHtml() + oStreakHtml();
+      h += oExpHtml() + oStreakHtml() + oGoalHtml() + oMistCard();
       if (oCourses === null) h += '<div class="empty">جارٍ تحميل الدورات...</div>';
       if (mine.length) h += '<div class="sec">دوراتي</div><div class="grid2">' + mine.map(tile).join('') + '</div>';
       if (rest.length) h += '<div class="sec">اكتشف</div><div class="grid2">' + rest.map(tile).join('') + '</div>';
@@ -968,6 +1076,24 @@ input:focus{outline:none;border-color:var(--teal)}
     else if (t.id === 'ogo') doOut();
     else if (t.id === 'osend') oSendReq();
     else if (t.id === 'oplayx') { oPlay = ''; render(); }
+    else if (t.dataset.mist) {
+      var mq = oShuf(Object.keys(oMi).map(function (k) { return oMi[k]; })).slice(0, 10);
+      if (mq.length) oRunStart('mist', mq, 0); return;
+    }
+    else if (t.dataset.mock) {
+      var al = []; (oLessons || []).forEach(function (L) { (L.q || []).forEach(function (x, i) { al.push({ t: x.t, o: x.o, a: x.a, c: oCid, l: L.id, k: oCid + '_' + L.id + '_' + i }); }); });
+      oRunStart('mock', oShuf(al).slice(0, 10), 15); return;
+    }
+    else if (t.dataset.rp) {
+      if (oRun && !oRun.fin && oRun.ans[oRun.i] === undefined) {
+        var rq = oRun.qs[oRun.i], pick = +t.dataset.rp; oRun.ans[oRun.i] = pick;
+        if (pick !== rq.a) oAddMist(rq); else if (oRun.kind === 'mist') oDelMist(rq.k);
+      }
+      render(); return;
+    }
+    else if (t.dataset.rnx) { if (oRun) { if (oRun.i < oRun.qs.length - 1) { oRun.i++; render(); window.scrollTo(0, 0); } else oRunFinish(); } return; }
+    else if (t.dataset.rend) { clearInterval(oRunT); oRun = null; render(); window.scrollTo(0, 0); return; }
+    else if (t.dataset.gl) { oGoal = Math.max(1, Math.min(30, oGoal + (+t.dataset.gl))); try { localStorage.setItem('hl_gl_' + OUT.phone, String(oGoal)); } catch (e) {} oPut({ g: oGoal }); render(); return; }
     else if (t.dataset.cert) { oCert(); return; }
     else if (t.dataset.st) { oStart = +t.dataset.st || 0; render(); return; }
     else if (t.dataset.play) { oDay(); oStart = 0; oPlay = t.dataset.play; render(); window.scrollTo(0, 0); }
@@ -977,9 +1103,10 @@ input:focus{outline:none;border-color:var(--teal)}
       var pr = t.dataset.qa.split('_'), ql = (oLessons || []).filter(function (x) { return x.id === oPlay; })[0];
       if (ql && ql.q && oQz.lid === ql.id && oQz.ans[pr[0]] === undefined) {
         oQz.ans[pr[0]] = +pr[1];
+        if (+pr[1] !== ql.q[pr[0]].a) oAddMist({ t: ql.q[pr[0]].t, o: ql.q[pr[0]].o, a: ql.q[pr[0]].a, c: oCid, l: ql.id, k: oCid + '_' + ql.id + '_' + pr[0] });
         if (Object.keys(oQz.ans).length === ql.q.length) {
           var good = 0; ql.q.forEach(function (q, i) { if (oQz.ans[i] === q.a) good++; });
-          var pc = Math.round(good / ql.q.length * 100); oSaveScore(oCid, ql.id, pc);
+          var pc = Math.round(good / ql.q.length * 100); oSaveScore(oCid, ql.id, pc); oBadgeCheck();
           if (pc >= 60 && !oDone(oCid, ql.id)) oMark(oCid, ql.id, true);
         }
       }
