@@ -4,7 +4,7 @@
   "short_name": "منصة هلالي",
   "description": "دورات وملازم وباقات معهد الهلالي",
   "start_url": "platform.html",
-  "scope": "./",
+  "scope": "platform.html",
   "display": "standalone",
   "orientation": "portrait",
   "lang": "ar",

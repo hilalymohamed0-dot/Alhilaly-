@@ -1734,7 +1734,7 @@
     var flN = 0; try { flN = flList().length; } catch (e) { flN = 0; }
     function n(g) { return '<button class="' + (cur === g ? 'on' : '') + '" data-a="tab" data-v="' + (lastIn[g.id] || g.k[0][0]) + '">' + g.t + (g.id === 'a' && flN ? ' <span style="background:#c0392b;color:#fff;border-radius:999px;padding:0 6px;font-size:11px">' + flN + '</span>' : '') + '</button>'; }
     var sub = cur && cur.k.length > 1 ? '<div class="subnav noprint">' + cur.k.map(function (x) { return '<button class="chip' + (tab === x[0] ? ' on' : '') + '" data-a="tab" data-v="' + x[0] + '">' + x[1] + (x[0] === 'fl' && flN ? ' (' + flN + ')' : '') + '</button>'; }).join('') + '</div>' : '';
-    app.innerHTML = '<header class="brand"><img src="icon-192.png" alt=""><div><h1>معهد الهلالي</h1><span>' + TITLE + cloudHTML() + '</span></div><a class="back" href="index.html">الرئيسية</a></header>' +
+    app.innerHTML = '<header class="brand"><img src="icon-192.png" alt=""><div><h1>' + (COURSES ? 'إدارة منصة هلالي' : 'معهد الهلالي') + '</h1><span>' + TITLE + cloudHTML() + '</span></div>' + (COURSES ? '<a class="back" href="javascript:void(0)" data-a="logout">خروج</a>' : '<a class="back" href="index.html">الرئيسية</a>') + '</header>' +
       '<nav>' + GROUPS.filter(grpOk).map(n).join('') + '</nav>' + sub + (tab === 'st' ? '' : (COURSES ? bkBanner() : backupBanner())) + ph + v;
   }
 
@@ -2538,7 +2538,7 @@
   var authState = 'loading', isAdmin = false, curEmail = '', loginErr = '', loginEm = '', AU = null, ADMIN = 'admin@alhilali.app', STAFF = ['admin@alhilali.app', 'teacher1@alhilali.app'], FB = null;
   var legacy = null, legacyDone = true;
   function authView() {
-    var head = '<header class="brand"><img src="icon-192.png" alt=""><div><h1>معهد الهلالي</h1><span>' + TITLE + '</span></div><a class="back" href="index.html">الرئيسية</a></header>';
+    var head = '<header class="brand"><img src="icon-192.png" alt=""><div><h1>' + (COURSES ? 'إدارة منصة هلالي' : 'معهد الهلالي') + '</h1><span>' + TITLE + '</span></div>' + (COURSES ? '' : '<a class="back" href="index.html">الرئيسية</a>') + '</header>';
     if (authState === 'loading') return head + '<div class="empty">جارٍ التحميل...</div>';
     if (authState === 'error') return head + '<div class="card"><div class="name">تعذّر الاتصال</div><div class="sub">افتح التطبيق مرة بوجود إنترنت لتسجيل الدخول.</div><button class="btn" data-a="retry" style="margin-top:8px">إعادة المحاولة</button></div>';
     return head + '<div class="card"><div class="name">تسجيل الدخول</div>' +
@@ -2779,7 +2779,7 @@
                 curEmail = u.email || ''; isAdmin = curEmail.toLowerCase() === ADMIN; authState = 'in';
                 try { if (!fs) initSync(a, m[1]); } catch (e) { console.log('sync init', e); }
                 if (COURSES) crLoad();
-              } else { authState = 'out'; location.replace('index.html'); }
+              } else { authState = 'out'; if (!COURSES) location.replace('index.html'); }
               render();
             });
           });

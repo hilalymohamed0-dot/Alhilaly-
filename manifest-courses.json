@@ -4,7 +4,7 @@
   "short_name": "إدارة المنصة",
   "description": "إدارة الدورات والباقات والملازم والاشتراكات",
   "start_url": "courses.html",
-  "scope": "./",
+  "scope": "courses.html",
   "display": "standalone",
   "orientation": "portrait",
   "lang": "ar",
