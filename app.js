@@ -1317,6 +1317,20 @@
   // ===== منصة الدورات (للطلاب من خارج المعهد) =====
   var crList = null, crLessons = null, crSel = '', crMsg = '', crT = '', crD = '', crP = '', lsT = '', lsU = '', crS = '', crM = '', crL = '';
   var sbList = null, sbSubs = {}, sbOpen = '', sbCourse = '', sbDur = 30, sbMsg = '';
+  var tpMap = null, tpAsk = false, tpMsg = '';
+  function tpLoad() { FX.getDoc(FX.doc(fs, 'cfg', 'teachers')).then(function (sn) { tpMap = sn.exists() ? (sn.data().m || {}) : {}; render(); }).catch(function (e) { tpMap = {}; tpMsg = crErr(e, 'teachers'); render(); }); }
+  function tpCard() {
+    if (!crList || !crList.length) return '';
+    var names = [], seen = {}; crList.forEach(function (c) { if (c.m && !seen[c.m]) { seen[c.m] = 1; names.push(c.m); } });
+    if (!names.length) return '';
+    if (tpMap === null && !tpAsk) { tpAsk = true; tpLoad(); }
+    var h = '<div class="card"><div class="name">📸 صور الأساتذة</div><div class="sub" style="margin-top:4px;line-height:1.8">تظهر الصورة على بطاقات دورات الأستاذ في المنصة. اختر صورة واضحة للوجه.</div>';
+    names.forEach(function (n) {
+      var img = tpMap && tpMap[n];
+      h += '<div class="row" style="margin-top:10px;gap:10px"><div style="width:46px;height:46px;border-radius:50%;background:#e6d3a3;display:grid;place-items:center;font-weight:bold;overflow:hidden;flex:none">' + (img ? '<img src="' + img + '" style="width:100%;height:100%;object-fit:cover">' : esc(n.charAt(0))) + '</div><div style="flex:1"><div class="name" style="font-size:15px">' + esc(n) + '</div></div><label class="btn x" style="display:inline-block;margin:0">' + (img ? 'تغيير' : 'إضافة صورة') + '<input type="file" id="tpf" data-n="' + esc(n) + '" accept="image/*" style="display:none"></label></div>';
+    });
+    return h + (tpMsg ? '<div class="sub" style="margin-top:8px;color:#1a6f6f">' + esc(tpMsg) + '</div>' : '') + '</div>';
+  }
   var qzOpen = '', qzTxt = '', chOpen = '', chTxt = '';
   function chFmt(s) { var h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60), z = s % 60; return (h ? h + ':' + (m < 10 ? '0' : '') : '') + m + ':' + (z < 10 ? '0' : '') + z; }
   function chToText(ch) { return (ch || []).map(function (x) { return chFmt(x.t) + ' ' + x.l; }).join('\n'); }
@@ -1412,6 +1426,7 @@
       (crMsg ? '<div class="sub" style="margin-top:6px;color:#1a6f6f">' + esc(crMsg) + '</div>' : '') + '</div>';
     if (crList === null) return h + '<div class="empty">جارٍ التحميل...</div>';
     if (!crList.length) return h + '<div class="empty">لا توجد دورات بعد</div>';
+    h += tpCard();
     function crCard(c) {
       var on = crSel === c.id;
       return '<div class="card"><div class="row" style="gap:8px"><div style="flex:1"><div class="name">' + esc(c.t) + (c.off ? ' <span class="sub">(مخفية)</span>' : '') + '</div>' +
@@ -2678,6 +2693,11 @@
     if (e.target.id === 'mo' && e.target.value) { month = e.target.value; render(); }
     if (e.target.id === 'sel' && e.target.value) { sel = e.target.value; render(); }
     if (e.target.id === 'sj' && e.target.value) { captureDraft(); subj = e.target.value; render(); }
+    if (e.target.id === 'tpf' && e.target.files && e.target.files[0]) {
+      var tn = e.target.dataset.n; tpMsg = 'جارٍ تجهيز الصورة...'; render();
+      payImg(e.target.files[0], 220, 0.82).then(function (d) { tpMap = tpMap || {}; tpMap[tn] = d; return FX.setDoc(FX.doc(fs, 'cfg', 'teachers'), { m: tpMap }); }).then(function () { tpMsg = '✓ تم حفظ صورة ' + tn; render(); }).catch(function (er) { tpMsg = crErr(er, 'tpf'); render(); });
+      return;
+    }
     if (e.target.id === 'pyf' && e.target.files && e.target.files[0]) {
       rqCapture(); rqMsg = 'جارٍ تجهيز الصورة...'; render();
       payImg(e.target.files[0], 900, 0.85).then(function (d) { pyImg = d; rqMsg = 'اضغط «حفظ الإعدادات» لاعتماد الصورة.'; render(); }).catch(function () { rqMsg = 'تعذّر قراءة الصورة.'; render(); });
