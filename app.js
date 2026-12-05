@@ -1459,7 +1459,7 @@
           '<button class="btn" data-a="sbgrant" data-id="' + esc(s.id) + '" style="margin-top:8px;width:100%">تأكيد التفعيل</button></div>';
       }
       return '<div class="card"><div class="row" style="gap:8px"><div style="flex:1"><div class="name">' + esc(s.n || 'بدون اسم') + (s.lv ? ' <span class="sub">(' + esc(s.lv) + ')</span>' : '') + '</div><div class="sub" dir="ltr" style="text-align:right">' + esc(s.p || s.id) + '</div></div>' +
-        '<button class="btn x" data-a="sbopen" data-id="' + esc(s.id) + '">' + (sbOpen === s.id ? 'إغلاق' : 'تفعيل دورة') + '</button></div>' + act + panel + '</div>';
+        '<button class="btn x" data-a="devreset" data-id="' + esc(s.id) + '">الأجهزة</button><button class="btn x" data-a="sbopen" data-id="' + esc(s.id) + '">' + (sbOpen === s.id ? 'إغلاق' : 'تفعيل دورة') + '</button></div>' + act + panel + '</div>';
     }).join('');
   }
 
@@ -1516,7 +1516,7 @@
       return '<div class="card"><div class="row" style="gap:8px"><div style="flex:1"><div class="name">' + esc(r.n || 'بدون اسم') + '</div>' +
         '<div class="sub" dir="ltr" style="text-align:right">' + esc(r.ph) + '</div></div>' +
         '<span class="sub" style="font-weight:bold;white-space:nowrap">' + (r.st === 'ok' ? '✅ مفعّل' : r.st === 'no' ? '❌ مرفوض' : '⏳ جديد') + '</span></div>' +
-        '<div class="sub" style="margin-top:6px;line-height:1.9">' + esc(r.ct || '') + ' · ' + moneyH(r.p || 0) + '<br>رقم العملية: <b dir="ltr">' + esc(r.tx || '') + '</b><br><span dir="ltr">' + ds + '</span>' + (r.why ? '<br>السبب: ' + esc(r.why) : '') + '</div>' +
+        '<div class="sub" style="margin-top:6px;line-height:1.9">' + esc(r.ct || '') + ' · ' + (r.fp !== undefined && r.fp !== r.p ? '<s>' + moneyH(r.p || 0) + '</s> ← المطلوب <b>' + moneyH(r.fp) + '</b> (كود ' + esc(r.code || '') + ')' : moneyH(r.p || 0)) + '<br>رقم العملية: <b dir="ltr">' + esc(r.tx || '') + '</b><br><span dir="ltr">' + ds + '</span>' + (r.why ? '<br>السبب: ' + esc(r.why) : '') + '</div>' +
         (r.img ? '<button class="btn x" data-a="rqbig" data-id="' + esc(r.id) + '" style="margin-top:6px">' + (big ? 'إخفاء الإيصال' : 'عرض الإيصال') + '</button>' + (big ? '<img src="' + r.img + '" style="display:block;width:100%;margin-top:8px;border-radius:10px">' : '') : '') +
         (r.st === 'new' ? '<div class="row" style="margin-top:8px;gap:8px"><button class="btn" data-a="rqok" data-id="' + esc(r.id) + '" style="flex:1">قبول وتفعيل</button><button class="btn x" data-a="rqno" data-id="' + esc(r.id) + '" style="flex:1">رفض</button></div><button class="btn x" data-a="rqshort" data-id="' + esc(r.id) + '" style="margin-top:8px;width:100%">رفض مباشر: المبلغ ناقص</button>'
           : '<button class="btn x" data-a="rqdel" data-id="' + esc(r.id) + '" style="margin-top:8px">حذف الطلب</button>') + '</div>';
@@ -1588,8 +1588,8 @@
 
   // ===== النسخ الاحتياطي لبيانات المنصة =====
   var bkBusy = false, bkMsg = '';
-  var BK_COLS = ['courses', 'packs', 'notes', 'outs', 'subs', 'reqs', 'prog', 'cfg'];
-  var BK_RESTORE = ['courses', 'packs', 'notes', 'subs', 'prog', 'cfg'];
+  var BK_COLS = ['courses', 'packs', 'notes', 'outs', 'subs', 'reqs', 'prog', 'cfg', 'codes', 'ann', 'devs'];
+  var BK_RESTORE = ['courses', 'packs', 'notes', 'subs', 'prog', 'cfg', 'codes', 'ann'];
   function bkLast() { try { return localStorage.getItem('hlplat_lastbackup') || ''; } catch (e) { return ''; } }
   function bkDays() { var l = bkLast(); return l ? Math.floor((new Date(today()) - new Date(l)) / 86400000) : 999; }
   function bkBanner() {
@@ -1693,6 +1693,71 @@
     return h;
   }
 
+  // ===== لوحة الأرقام، الأكواد، الإعلانات =====
+  var cdList = null, anList = null, cdMsg = '';
+  function cdLoad() {
+    if (!fs || !FX) return;
+    Promise.all([FX.getDocs(FX.collection(fs, 'codes')), FX.getDocs(FX.collection(fs, 'ann'))]).then(function (r) {
+      var c = [], n = []; r[0].forEach(function (d) { var o = d.data(); o.id = d.id; c.push(o); }); r[1].forEach(function (d) { var o = d.data(); o.id = d.id; n.push(o); });
+      c.sort(function (x, y) { return (y.w || 0) - (x.w || 0); }); n.sort(function (x, y) { return (y.w || 0) - (x.w || 0); });
+      cdList = c; anList = n; render();
+    }).catch(function (e) { cdList = cdList || []; anList = anList || []; cdMsg = crErr(e, 'codes'); render(); });
+  }
+  function cdVal(i) { var e = document.getElementById(i); return e ? e.value : ''; }
+  var cdDraft = { c: '', p: '', m: '', d: '', t: '', n: '14' };
+  function cdCap() { ['c:cdc', 'p:cdp', 'm:cdm', 'd:cdd', 't:ant', 'n:and'].forEach(function (x) { var k = x.split(':'); var e = document.getElementById(k[1]); if (e) cdDraft[k[0]] = e.value; }); }
+  function cdView() {
+    if (!isAdmin) return '<div class="empty">هذه الصفحة للإدارة فقط.</div>';
+    var h = '<div class="card"><div class="name">🏷️ أكواد الخصم</div><div class="sub" style="margin-top:4px;line-height:1.8">يكتب الطالب الكود عند الدفع فيرى السعر بعد الخصم، ويصلك الطلب مع الكود والمبلغ المطلوب، وتقارنه بحوالته في شام كاش.</div>' +
+      '<input id="cdc" dir="ltr" placeholder="الكود (حروف إنكليزية وأرقام) مثل HILAL20" value="' + esc(cdDraft.c) + '" style="margin-top:8px;text-align:left">' +
+      '<input id="cdp" inputmode="numeric" placeholder="نسبة الخصم ٪ (مثال 20)" value="' + esc(cdDraft.p) + '" style="margin-top:8px">' +
+      '<input id="cdm" inputmode="numeric" placeholder="أقصى عدد استخدامات (اتركه فارغاً = بلا حد)" value="' + esc(cdDraft.m) + '" style="margin-top:8px">' +
+      '<input id="cdd" inputmode="numeric" placeholder="صالح لكم يوم؟ (اتركه فارغاً = بلا انتهاء)" value="' + esc(cdDraft.d) + '" style="margin-top:8px">' +
+      '<button class="btn" data-a="cdadd" style="margin-top:8px;width:100%">إضافة الكود</button></div>';
+    if (cdList === null) h += '<div class="empty">جارٍ التحميل...</div>';
+    else h += cdList.map(function (c) {
+      var ex = c.ex ? sbDate(c.ex) : 'بلا انتهاء', gone = c.ex && c.ex < Date.now();
+      return '<div class="card"><div class="row" style="gap:6px;flex-wrap:wrap"><div style="flex:1 1 100%"><div class="name" dir="ltr" style="text-align:right">' + esc(c.id) + ' · ' + (c.pct || 0) + '٪ ' + (c.off ? '⏸️' : gone ? '⌛' : '✅') + '</div><div class="sub">استُخدم ' + (c.used || 0) + (c.mx ? ' من ' + c.mx : '') + ' · ينتهي: ' + ex + '</div></div>' +
+        '<button class="btn x" data-a="cdtog" data-id="' + esc(c.id) + '">' + (c.off ? 'تفعيل' : 'إيقاف') + '</button><button class="btn x" data-a="cddel" data-id="' + esc(c.id) + '">حذف</button></div></div>';
+    }).join('');
+    h += '<div class="card" style="margin-top:14px"><div class="name">📢 إعلان للطلاب</div><div class="sub" style="margin-top:4px;line-height:1.8">يظهر كشريط أخضر في الصفحة الرئيسية لكل طلاب المنصة (آخر إعلانين).</div>' +
+      '<textarea id="ant" rows="3" placeholder="نص الإعلان، مثل: بدأت دورة الفيزياء الجديدة، سجّل الآن" style="width:100%;margin-top:8px;border-radius:10px;padding:10px;font:inherit;direction:rtl">' + esc(cdDraft.t) + '</textarea>' +
+      '<input id="and" inputmode="numeric" placeholder="يبقى ظاهراً كم يوماً؟" value="' + esc(cdDraft.n) + '" style="margin-top:8px">' +
+      '<button class="btn" data-a="anadd" style="margin-top:8px;width:100%">نشر الإعلان</button>' + (cdMsg ? '<div class="sub" style="margin-top:6px;color:#1a6f6f;line-height:1.8">' + esc(cdMsg) + '</div>' : '') + '</div>';
+    if (anList) h += anList.map(function (n) {
+      return '<div class="card"><div class="row" style="gap:6px;flex-wrap:wrap"><div class="sub" style="flex:1 1 100%;line-height:1.8">' + esc(n.t) + '<br>ينتهي: ' + (n.ex ? sbDate(n.ex) : 'بلا انتهاء') + '</div><button class="btn x" data-a="andel" data-id="' + esc(n.id) + '">حذف</button></div></div>';
+    }).join('');
+    return h;
+  }
+  function dashView() {
+    if (!isAdmin) return '<div class="empty">هذه الصفحة للإدارة فقط.</div>';
+    if (sbList === null || rqList === null) return '<div class="empty">جارٍ التحميل...</div>';
+    var now = Date.now(), wk = now - 7 * 864e5, d0 = new Date(), ms0 = new Date(d0.getFullYear(), d0.getMonth(), 1).getTime();
+    var newWk = 0, active = 0, ever = 0, soon = 0;
+    sbList.forEach(function (s) {
+      if ((s.w || 0) >= wk) newWk++;
+      var m = sbSubs[s.id] || {}, ks = Object.keys(m), live = false, sn = false;
+      if (ks.length) ever++;
+      ks.forEach(function (k) { if (m[k] > now) live = true; if (m[k] > now && m[k] - now <= 7 * 864e5) sn = true; });
+      if (live) active++; if (sn) soon++;
+    });
+    var inc = 0, incM = 0, pend = 0, by = {};
+    rqList.forEach(function (r) {
+      if (r.st === 'new') pend++;
+      if (r.st !== 'ok') return;
+      var amt = r.fp !== undefined ? r.fp : (r.p || 0), ts = r.t || r.w || 0;
+      inc += amt; if (ts >= ms0) incM += amt; by[r.ct || '؟'] = (by[r.ct || '؟'] || 0) + 1;
+    });
+    var top = Object.keys(by).map(function (k) { return [k, by[k]]; }).sort(function (x, y) { return y[1] - x[1]; }).slice(0, 5), mx = top.length ? top[0][1] : 1;
+    function box(n, l, c) { return '<div style="flex:1 1 45%;background:rgba(15,92,87,.08);border-radius:16px;padding:12px;text-align:center"><div style="font-size:24px;font-weight:700;color:' + (c || 'inherit') + '">' + n + '</div><div class="sub" style="font-size:12px">' + l + '</div></div>'; }
+    var h = '<div class="card"><div class="name">📊 لوحة الأرقام</div><div class="row" style="flex-wrap:wrap;gap:8px;margin-top:10px">' +
+      box(sbList.length, 'طالب مسجّل') + box(newWk, 'جدد هذا الأسبوع', '#1a6f6f') + box(active, 'اشتراك فعّال') + box(pend, 'طلب ينتظر المراجعة', pend ? '#c0392b' : '') +
+      box(moneyH(incM), 'دخل هذا الشهر', '#1a6f6f') + box(moneyH(inc), 'إجمالي الدخل') + box(soon, 'ينتهي اشتراكهم خلال 7 أيام', soon ? '#c0392b' : '') + box(Math.max(0, sbList.length - ever), 'سجّلوا ولم يشتركوا بعد') + '</div>' +
+      '<div class="sub" style="margin-top:8px;line-height:1.8">الدخل محسوب من الطلبات المقبولة (بعد الخصم إن وُجد).</div></div>';
+    h += '<div class="card"><div class="name">🏆 الأكثر اشتراكاً</div>' + (top.length ? top.map(function (t) { return '<div style="margin-top:10px"><div class="row" style="gap:8px"><span style="flex:1">' + esc(t[0]) + '</span><b>' + t[1] + '</b></div><div style="height:8px;background:rgba(128,128,128,.2);border-radius:6px;margin-top:4px"><div style="height:100%;width:' + Math.round(t[1] / mx * 100) + '%;background:#1a8a8a;border-radius:6px"></div></div></div>'; }).join('') : '<div class="sub">لا توجد اشتراكات مقبولة بعد.</div>') + '</div>';
+    return h;
+  }
+
   // ===== الإحصائيات وقائمة التجديد =====
   var anLoaded = false, anMsg = '';
   function waNum(p) {
@@ -1768,14 +1833,14 @@
     { id: 'm', t: 'الدراسة', k: [['mk', 'العلامات'], ['sm', 'المذاكرة'], ['sc', 'جدول الحصص']] },
     { id: 'f', t: 'الأقساط', k: [['fe', 'الأقساط']] },
     { id: 'n', t: 'الإعلانات', k: [['an', 'الإعلانات'], ['hw', 'واجبات وامتحانات']] },
-    { id: 'o', t: 'الدورات', k: [['cr', 'الدورات'], ['sb', 'المشتركون'], ['rq', 'طلبات الاشتراك'], ['ex', 'قرب الانتهاء'], ['pk', 'الباقات'], ['nts', 'الملازم'], ['bk', 'النسخ الاحتياطي'], ['stt', 'الإحصائيات']] },
+    { id: 'o', t: 'الدورات', k: [['cr', 'الدورات'], ['sb', 'المشتركون'], ['rq', 'طلبات الاشتراك'], ['ex', 'قرب الانتهاء'], ['dash', 'لوحة الأرقام'], ['cd', 'أكواد وإعلانات'], ['pk', 'الباقات'], ['nts', 'الملازم'], ['bk', 'النسخ الاحتياطي'], ['stt', 'الإحصائيات']] },
     { id: 'l', t: 'السجل', k: [['lg', 'سجل التعديلات']] }
   ];
   var lastIn = {};
 
   function render() {
     if (authState !== 'in') { app.innerHTML = authView(); return; }
-    var v = tab === 'st' ? studentsView() : tab === 'at' ? attView() : tab === 'rp' ? repView() : tab === 'mk' ? marksView() : tab === 'fe' ? feesView() : tab === 'an' ? annView() : tab === 'wk' ? wkView() : tab === 'mp' ? mpView() : tab === 'pt' ? portalView() : tab === 'sm' ? smView() : tab === 'hw' ? hwView() : tab === 'fl' ? flView() : tab === 'sc' ? scView() : tab === 'lg' ? lgView() : tab === 'cr' ? crView() : tab === 'sb' ? sbView() : tab === 'rq' ? rqView() : tab === 'stt' ? anView() : tab === 'ex' ? exView() : tab === 'pk' ? pkView() : tab === 'nts' ? ntView() : tab === 'bk' ? bkView() : stuView();
+    var v = tab === 'st' ? studentsView() : tab === 'at' ? attView() : tab === 'rp' ? repView() : tab === 'mk' ? marksView() : tab === 'fe' ? feesView() : tab === 'an' ? annView() : tab === 'wk' ? wkView() : tab === 'mp' ? mpView() : tab === 'pt' ? portalView() : tab === 'sm' ? smView() : tab === 'hw' ? hwView() : tab === 'fl' ? flView() : tab === 'sc' ? scView() : tab === 'lg' ? lgView() : tab === 'cr' ? crView() : tab === 'sb' ? sbView() : tab === 'rq' ? rqView() : tab === 'stt' ? anView() : tab === 'dash' ? dashView() : tab === 'cd' ? cdView() : tab === 'ex' ? exView() : tab === 'pk' ? pkView() : tab === 'nts' ? ntView() : tab === 'bk' ? bkView() : stuView();
     var ph = '';
     if (tab === 'rp') ph = printHead('تقرير الصف الشهري');
     else if (tab === 'sr' && curStudent()) ph = printHead('تقرير الطالب: ' + curStudent().name, false, stuAll ? 'كل المدة' : 'الشهر: ' + month);
@@ -2148,7 +2213,7 @@
     if (a === 'smdel') { smDel(t.dataset.id); return; }
     if (a === 'smvid') { smVideo(); return; }
     if (a === 'restore') { var rf = document.getElementById('rf'); if (rf) rf.click(); return; }
-    if (a === 'tab') { tab = t.dataset.v; if (tab === 'sm') smLoad(); if (tab === 'cr') crLoad(); if (tab === 'sb') sbLoad(); if (tab === 'rq') rqLoad(); if (tab === 'ex') { sbLoad(); pkLoad(); } if (tab === 'pk') { pkLoad(); if (crList === null) crLoad(); } if (tab === 'nts') ntLoad(); if (tab === 'stt') anLoad(); }
+    if (a === 'tab') { tab = t.dataset.v; if (tab === 'sm') smLoad(); if (tab === 'cr') crLoad(); if (tab === 'sb') sbLoad(); if (tab === 'rq') rqLoad(); if (tab === 'ex') { sbLoad(); pkLoad(); } if (tab === 'dash') { sbLoad(); rqLoad(); } if (tab === 'cd') cdLoad(); if (tab === 'pk') { pkLoad(); if (crList === null) crLoad(); } if (tab === 'nts') ntLoad(); if (tab === 'stt') anLoad(); }
     else if (a === 'smsubj') { smSubj = t.dataset.v; }
     else if (a === 'pksel') { pkCap(); pkSel[t.dataset.v] = !pkSel[t.dataset.v]; render(); return; }
     else if (a === 'pkadd') {
@@ -2241,6 +2306,41 @@
       }).catch(function (e) { crMsg = crErr(e, 'lspv'); crRender(); });
       return;
     }
+    else if (a === 'cdadd') {
+      cdCap(); var cc = cdDraft.c.trim().toUpperCase().replace(/[^A-Z0-9]/g, ''), cp = parseInt(cdDraft.p, 10), cm = cdDraft.m.trim() === '' ? 0 : parseInt(cdDraft.m, 10), cdy = cdDraft.d.trim() === '' ? 0 : parseInt(cdDraft.d, 10);
+      if (cc.length < 3) { alert('اكتب كوداً من 3 خانات على الأقل (حروف إنكليزية وأرقام).'); return; }
+      if (!(cp >= 1 && cp <= 100)) { alert('اكتب نسبة خصم بين 1 و100.'); return; }
+      if (isNaN(cm) || cm < 0 || isNaN(cdy) || cdy < 0) { alert('تحقق من الأرقام.'); return; }
+      FX.setDoc(FX.doc(fs, 'codes', cc), { pct: cp, mx: cm, ex: cdy ? Date.now() + cdy * 864e5 : 0, used: 0, off: false, cid: '', w: Date.now() }).then(function () { cdDraft.c = ''; cdDraft.p = ''; cdDraft.m = ''; cdDraft.d = ''; cdMsg = '✓ تمت إضافة الكود ' + cc; cdLoad(); }).catch(function (e) { cdMsg = crErr(e, 'cdadd'); render(); });
+      return;
+    }
+    else if (a === 'cdtog') {
+      var cx = (cdList || []).filter(function (x) { return x.id === id; })[0]; if (!cx) return;
+      FX.updateDoc(FX.doc(fs, 'codes', id), { off: !cx.off }).then(function () { cdLoad(); }).catch(function (e) { cdMsg = crErr(e, 'cdtog'); render(); });
+      return;
+    }
+    else if (a === 'cddel') {
+      if (!confirm('حذف الكود ' + id + '؟')) return;
+      FX.deleteDoc(FX.doc(fs, 'codes', id)).then(function () { cdLoad(); }).catch(function (e) { cdMsg = crErr(e, 'cddel'); render(); });
+      return;
+    }
+    else if (a === 'anadd') {
+      cdCap(); var at = cdDraft.t.trim(), ad = parseInt(cdDraft.n, 10);
+      if (!at) { alert('اكتب نص الإعلان.'); return; }
+      if (!(ad >= 1 && ad <= 365)) ad = 14;
+      FX.setDoc(FX.doc(fs, 'ann', 'a' + Date.now().toString(36)), { t: at.slice(0, 300), ex: Date.now() + ad * 864e5, w: Date.now() }).then(function () { cdDraft.t = ''; cdMsg = '✓ تم نشر الإعلان.'; cdLoad(); }).catch(function (e) { cdMsg = crErr(e, 'anadd'); render(); });
+      return;
+    }
+    else if (a === 'andel') {
+      if (!confirm('حذف هذا الإعلان؟')) return;
+      FX.deleteDoc(FX.doc(fs, 'ann', id)).then(function () { cdLoad(); }).catch(function (e) { cdMsg = crErr(e, 'andel'); render(); });
+      return;
+    }
+    else if (a === 'devreset') {
+      if (!confirm('تصفير أجهزة هذا الطالب؟ سيستطيع الدخول من جهازين جديدين.')) return;
+      FX.deleteDoc(FX.doc(fs, 'devs', id)).then(function () { sbMsg = '✓ تم تصفير الأجهزة.'; render(); }).catch(function (e) { sbMsg = crErr(e, 'devreset'); render(); });
+      return;
+    }
     else if (a === 'lsch') {
       crCapture(); var lc = (crLessons || []).filter(function (x) { return x.id === id; })[0];
       if (chOpen === id) { chOpen = ''; } else { chOpen = id; chTxt = chToText(lc && lc.ch); }
@@ -2315,6 +2415,7 @@
         return FX.setDoc(FX.doc(fs, 'subs', rq1.ph), { c: rqx, u: Date.now() }, { merge: true }).then(function () {
           return FX.updateDoc(FX.doc(fs, 'reqs', id), { st: 'ok', t: Date.now() });
         }).then(function () {
+          if (rq1.code) { FX.getDoc(FX.doc(fs, 'codes', rq1.code)).then(function (cs) { if (cs.exists()) return FX.updateDoc(FX.doc(fs, 'codes', rq1.code), { used: (cs.data().used || 0) + 1 }); }).catch(function () {}); }
           logAdd('قبول اشتراك ' + rq1.n + ' في ' + rq1.ct); save();
           rqMsg = '✓ تم التفعيل حتى ' + sbDate(rqx[rq1.cid]) + (keys.length > 1 ? ' (' + (keys.length - 1) + ' دورات من الباقة).' : '.'); rqBig = ''; rqLoad();
         });

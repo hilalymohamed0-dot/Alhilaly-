@@ -507,7 +507,7 @@ input:focus{outline:none;border-color:var(--teal)}
   }
   function oPayCard(c) {
     var mine = oReqs.filter(function (x) { return x.cid === c.id; }).sort(function (a, b) { return (b.w || 0) - (a.w || 0); })[0];
-    var h = '<div class="card"><div class="name">الاشتراك في الدورة</div><div class="sub" style="margin-top:6px;line-height:1.9">سعر الدورة: <b>' + money(c.p) + '</b></div>';
+    var h = '<div class="card"><div class="name">الاشتراك في الدورة</div><div class="sub" style="margin-top:6px;line-height:1.9">سعر الدورة: ' + oPriceHtml(c) + '</div>' + oCodeBox(c);
     if (mine && mine.st === 'new') return h + '<div class="sub" style="margin-top:8px;line-height:1.9">⏳ طلبك قيد المراجعة. بعد التأكد من الدفع تُفتح لك الدورة، ارجع وافتحها بعد قليل.</div></div>';
     if (mine && mine.st === 'no') h += '<div class="err" style="margin-top:8px;line-height:1.9">تم رفض طلبك السابق.' + (mine.why ? '<br>السبب: ' + esc(mine.why) : '') + '<br>صحّح وأرسل طلباً جديداً، أو تواصل مع الإدارة.</div>';
     h += (oPay && oPay.img ? '<div class="sub" style="margin-top:8px">1) ادفع المبلغ عبر شام كاش بمسح الباركود:</div><img src="' + esc(oPay.img) + '" style="display:block;max-width:240px;width:100%;margin:8px auto;border-radius:10px">' :
@@ -528,8 +528,8 @@ input:focus{outline:none;border-color:var(--teal)}
     if (key.length < 4) { oMsg = 'اكتب رقم العملية كما يظهر في شام كاش.'; render(); return; }
     if (!oRcpt) { oMsg = 'أرفق صورة الإيصال.'; render(); return; }
     oSend = true; oMsg = ''; render();
-    FSM.setDoc(FSM.doc(FS, 'reqs', 'r' + key), { ph: OUT.phone, n: OUT.name || '', cid: c.id, ct: c.t, p: c.p || 0, tx: tx.slice(0, 60), img: oRcpt, st: 'new', w: Date.now() }).then(function () {
-      oSend = false; oTx = ''; oRcpt = ''; return oRefresh();
+    FSM.setDoc(FSM.doc(FS, 'reqs', 'r' + key), { ph: OUT.phone, n: OUT.name || '', cid: c.id, ct: c.t, p: c.p || 0, fp: oFinalPrice(c), code: (oCode && oCode.for === c.id ? oCode.id : ''), tx: tx.slice(0, 60), img: oRcpt, st: 'new', w: Date.now() }).then(function () {
+      oSend = false; oTx = ''; oRcpt = ''; oCode = null; oCodeIn = ''; oCodeMsg = ''; return oRefresh();
     }).then(function () { oMsg = '✓ تم إرسال طلبك. سيتم تفعيل الدورة بعد التأكد من الدفع.'; render(); }).catch(function (e) {
       oSend = false; console.log(e);
       oMsg = (e && e.code === 'permission-denied') ? 'رقم العملية هذا مستخدم سابقاً أو لا توجد صلاحية. تأكد من الرقم أو تواصل مع الإدارة.' : 'تعذّر الإرسال. تأكد من الإنترنت وأعد المحاولة.';
@@ -786,6 +786,42 @@ input:focus{outline:none;border-color:var(--teal)}
     var t = e.target; if (!t || t.id !== 'oexd' || !t.value) return;
     oExam = t.value; oSv('hl_ex_', oExam); oPut({ x: oExam }); render();
   });
+  var oCodeIn = '', oCode = null, oCodeMsg = '', oAnn = null;
+  function oFinalPrice(c) { var p = c.p || 0; if (oCode && oCode.for === c.id && oCode.pct) p = Math.max(0, Math.round(p * (100 - oCode.pct) / 100)); return p; }
+  function oPriceHtml(c) { var f = oFinalPrice(c); return f !== (c.p || 0) ? '<s style="opacity:.55">' + money(c.p) + '</s> <b style="color:#3fa46a">' + money(f) + '</b> (خصم ' + oCode.pct + '٪)' : '<b>' + money(c.p) + '</b>'; }
+  function oCodeBox(c) {
+    return '<div class="sub" style="margin-top:8px">لديك كود خصم؟</div><div class="row" style="gap:8px;margin-top:6px"><input id="ocode" dir="ltr" placeholder="الكود" value="' + esc(oCodeIn) + '" style="flex:1;text-align:left;margin:0"><button class="btn alt" data-code="' + esc(c.id) + '" style="margin:0">تطبيق</button></div>' + (oCodeMsg ? '<div class="sub" style="margin-top:6px;line-height:1.8">' + oCodeMsg + '</div>' : '');
+  }
+  function oApplyCode(cid) {
+    oCap(); var cd = (oCodeIn || '').trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
+    if (cd.length < 3) { oCodeMsg = 'اكتب الكود أولاً.'; render(); return; }
+    FSM.getDoc(FSM.doc(FS, 'codes', cd)).then(function (sn) {
+      if (!sn.exists()) { oCode = null; oCodeMsg = '❌ الكود غير صحيح.'; return; }
+      var d = sn.data(), now = Date.now();
+      if (d.off) { oCode = null; oCodeMsg = '❌ هذا الكود غير فعّال.'; }
+      else if (d.ex && d.ex < now) { oCode = null; oCodeMsg = '❌ انتهت صلاحية الكود.'; }
+      else if (d.mx && (d.used || 0) >= d.mx) { oCode = null; oCodeMsg = '❌ استُنفد عدد مرات استخدام الكود.'; }
+      else if (d.cid && d.cid !== cid) { oCode = null; oCodeMsg = '❌ هذا الكود لا ينطبق على هذه الدورة.'; }
+      else { oCode = { id: cd, pct: d.pct || 0, for: cid }; oCodeMsg = '✓ تم تطبيق خصم ' + (d.pct || 0) + '٪. ادفع المبلغ الجديد المكتوب أعلاه.'; }
+    }).catch(function () { oCodeMsg = 'تعذّر التحقق من الكود. أعد المحاولة.'; }).then(function () { render(); });
+  }
+  function oLoadAnn() {
+    if (oAnn !== null) return; oAnn = [];
+    FSM.getDocs(FSM.collection(FS, 'ann')).then(function (snap) {
+      var a = []; snap.forEach(function (d) { var o = d.data(); if (!o.ex || o.ex > Date.now()) a.push(o); });
+      a.sort(function (x, y) { return (y.w || 0) - (x.w || 0); }); oAnn = a.slice(0, 2); render();
+    }).catch(function () {});
+  }
+  function oAnnHtml() { oLoadAnn(); return (oAnn || []).map(function (a) { return '<div class="exp" style="background:#e9f3ed;border-color:#7fa58b"><span>📢 ' + esc(a.t) + '</span></div>'; }).join(''); }
+  function oDevCheck(ph) {
+    var id = ''; try { id = localStorage.getItem('hl_dev') || ''; if (!id) { id = Math.random().toString(36).slice(2) + Date.now().toString(36); localStorage.setItem('hl_dev', id); } } catch (e) { return Promise.resolve(true); }
+    return FSM.getDoc(FSM.doc(FS, 'devs', ph)).then(function (sn) {
+      var ids = sn.exists() ? (sn.data().ids || []) : [];
+      if (ids.indexOf(id) >= 0) return true;
+      if (ids.length < 2) return FSM.setDoc(FSM.doc(FS, 'devs', ph), { ids: ids.concat([id]), w: Date.now() }).then(function () { return true; });
+      return false;
+    }).catch(function (e) { console.log('dev', e); return true; });
+  }
   var oIntro = true, oSl = 0, instEv = null, instMsg = '';
   window.addEventListener('beforeinstallprompt', function (e) { e.preventDefault(); instEv = e; });
   window.addEventListener('appinstalled', function () { instEv = null; instMsg = ''; render(); });
@@ -805,7 +841,7 @@ input:focus{outline:none;border-color:var(--teal)}
     var d = u.match(/^https:\/\/drive\.google\.com\/(?:file\/d\/|open\?(?:.*&)?id=|uc\?(?:.*&)?id=)([A-Za-z0-9_-]{15,})/);
     return d ? 'https://drive.google.com/file/d/' + d[1] + '/preview' : '';
   }
-  function oCap() { var a = document.getElementById('on'), b = document.getElementById('op'), c = document.getElementById('otx'); if (a) oName = a.value; if (b) oPhone = b.value; if (c) oTx = c.value; }
+  function oCap() { var cdx = document.getElementById('ocode'); if (cdx) oCodeIn = cdx.value; var a = document.getElementById('on'), b = document.getElementById('op'), c = document.getElementById('otx'); if (a) oName = a.value; if (b) oPhone = b.value; if (c) oTx = c.value; }
   function outFormView() {
     var reg = oMode === 'reg';
     return '<div class="card"><div class="name">' + (reg ? 'حساب جديد' : 'دخول الدورات') + '</div>' +
@@ -842,6 +878,14 @@ input:focus{outline:none;border-color:var(--teal)}
     });
   }
   function loadOut(ph) {
+    OUT = { phone: ph, name: '' };
+    oDevCheck(ph).then(function (ok) {
+      if (ok) { loadOut2(ph); return; }
+      OUT = null; MA.signOut(AUTH);
+      setTimeout(function () { err = 'هذا الحساب مفعّل على جهازين بالفعل. إن غيّرت جوالك فتواصل مع الإدارة لتصفير الأجهزة.'; render(); }, 500);
+    });
+  }
+  function loadOut2(ph) {
     OUT = { phone: ph, name: '' }; oMode = ''; err = ''; oCourses = null; oSubs = {}; oCid = ''; oLessons = null; oMsg = '';
     FSM.getDoc(FSM.doc(FS, 'outs', ph)).then(function (sn) {
       if (sn.exists()) { OUT.name = sn.data().n || ''; OUT.lv = sn.data().lv || ''; oLv = OUT.lv; oSj = ''; oTc = ''; return null; }
@@ -1000,7 +1044,7 @@ input:focus{outline:none;border-color:var(--teal)}
       var rest = all.filter(function (c) { return mine.indexOf(c) < 0; }).slice(0, 6);
       var first = mine[0] || all[0];
       h += '<div class="hero2"><small>أهلاً ' + esc(OUT.name || '') + '</small><h2>' + (mine.length ? 'كمّل من حيث وقفت' : 'ابدأ رحلتك اليوم') + '</h2>' + (mine.length && oDoneCount(first.id) ? '<small style="display:block;margin:-6px 0 12px">أنجزت ' + oDoneCount(first.id) + ' دروس في هذه الدورة</small>' : '') + (first ? '<button class="btn" data-auto="' + (mine.length ? '1' : '') + '" data-oc="' + esc(first.id) + '">' + (mine.length ? 'كمّل: ' + esc(first.t) : 'شاهد درساً مجانياً') + '</button>' : '') + '</div>';
-      h += oExpHtml() + oStreakHtml() + oGoalHtml() + oMistCard();
+      h += oAnnHtml() + oExpHtml() + oStreakHtml() + oGoalHtml() + oMistCard();
       if (oCourses === null) h += '<div class="empty">جارٍ تحميل الدورات...</div>';
       if (mine.length) h += '<div class="sec">دوراتي</div><div class="grid2">' + mine.map(tile).join('') + '</div>';
       if (rest.length) h += '<div class="sec">اكتشف</div><div class="grid2">' + rest.map(tile).join('') + '</div>';
@@ -1076,6 +1120,7 @@ input:focus{outline:none;border-color:var(--teal)}
     else if (t.id === 'ogo') doOut();
     else if (t.id === 'osend') oSendReq();
     else if (t.id === 'oplayx') { oPlay = ''; render(); }
+    else if (t.dataset.code) { oApplyCode(t.dataset.code); return; }
     else if (t.dataset.mist) {
       var mq = oShuf(Object.keys(oMi).map(function (k) { return oMi[k]; })).slice(0, 10);
       if (mq.length) oRunStart('mist', mq, 0); return;
