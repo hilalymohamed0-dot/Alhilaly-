@@ -764,7 +764,7 @@ input:focus{outline:none;border-color:var(--teal)}
   function oMiCount() { return Object.keys(oMi).length; }
   function oAddMist(q) {
     if (!q || !q.k || oMi[q.k]) return;
-    oMi[q.k] = { t: q.t, o: q.o, a: q.a, c: q.c, l: q.l, k: q.k }; oSv('hl_mi_', oMi);
+    oMi[q.k] = { t: q.t, o: q.o, a: q.a, c: q.c, l: q.l, k: q.k, e: q.e || '' }; oSv('hl_mi_', oMi);
     var m = {}; m[q.k] = oMi[q.k]; oPut({ m: m });
   }
   function oDelMist(k) { if (!oMi[k]) return; delete oMi[k]; oSv('hl_mi_', oMi); var m = {}; m[k] = null; oPut({ m: m }); }
@@ -809,6 +809,36 @@ input:focus{outline:none;border-color:var(--teal)}
     if (n < 5) return '';
     return '<div class="card"><div class="row"><div style="flex:1"><div class="name">📝 امتحان تجريبي</div><div class="sub">10 أسئلة عشوائية من اختبارات الدورة خلال 15 دقيقة</div></div><button class="btn" data-mock="1" style="margin:0">ابدأ</button></div></div>';
   }
+  var oBk = { cid: '', open: false, qs: null, ls: '', df: 0, n: 10, err: '' };
+  var O_DF = [['0', 'الكل'], ['1', 'سهل'], ['2', 'متوسط'], ['3', 'صعب']];
+  function oBankLoad(cid) {
+    FSM.getDocs(FSM.collection(FS, 'courses', cid, 'qbank')).then(function (snap) {
+      var a = []; snap.forEach(function (d) { var o = d.data(); o.id = d.id; if (o.t && o.o && o.o.length > 1 && o.a >= 0 && o.a < o.o.length) a.push(o); });
+      if (oBk.cid === cid) { oBk.qs = a; render(); }
+    }).catch(function (e) { console.log('bank', e); if (oBk.cid === cid) { oBk.qs = []; oBk.err = 'تعذّر تحميل بنك الأسئلة. تأكد من الإنترنت ثم أعد المحاولة.'; render(); } });
+  }
+  function oBankPool() {
+    return (oBk.qs || []).filter(function (x) {
+      if (oBk.ls === '_' ? !!x.l : (oBk.ls && x.l !== oBk.ls)) return false;
+      return !oBk.df || (x.d || 2) === oBk.df;
+    });
+  }
+  function oBankCard(c, list) {
+    if (oBk.cid !== c.id) oBk = { cid: c.id, open: false, qs: null, ls: '', df: 0, n: 10, err: '' };
+    if (!oBk.open) return '<div class="card"><div class="row"><div style="flex:1"><div class="name">🏋️ بنك الأسئلة</div><div class="sub">تدرّب على أسئلة كل درس بحسب الصعوبة</div></div><button class="btn" data-bk="open" style="margin:0">تدرّب</button></div></div>';
+    var h = '<div class="card"><div class="row"><div class="name">🏋️ بنك الأسئلة</div><button class="btn sm alt" data-bk="close" style="margin:0">إغلاق</button></div>';
+    if (oBk.qs === null) return h + oSkel(2) + '</div>';
+    if (!oBk.qs.length) return h + '<div class="sub" style="margin-top:8px;line-height:1.8">' + esc(oBk.err || 'لا توجد أسئلة في البنك بعد، ستُضاف قريباً.') + '</div>' + (oBk.err ? '<button class="btn alt" data-bk="open" style="margin-top:8px">إعادة المحاولة</button>' : '') + '</div>';
+    var cnt = {}, gen = 0;
+    oBk.qs.forEach(function (x) { if (x.l) cnt[x.l] = (cnt[x.l] || 0) + 1; else gen++; });
+    h += '<div class="sub" style="margin-top:10px">الدرس</div><div class="pills">' + oChip('bkl', '', 'كل الدروس', !oBk.ls);
+    (list || []).forEach(function (x) { if (cnt[x.id]) h += oChip('bkl', x.id, String(x.t || '').slice(0, 24) + ' (' + cnt[x.id] + ')', oBk.ls === x.id); });
+    if (gen) h += oChip('bkl', '_', 'أسئلة عامة (' + gen + ')', oBk.ls === '_');
+    h += '</div><div class="sub" style="margin-top:10px">الصعوبة</div><div class="pills">' + O_DF.map(function (d) { return oChip('bkd', d[0], d[1], String(oBk.df) === d[0]); }).join('') + '</div>';
+    h += '<div class="sub" style="margin-top:10px">عدد الأسئلة</div><div class="pills">' + ['10', '20', '30'].map(function (n) { return oChip('bkn', n, n, String(oBk.n) === n); }).join('') + '</div>';
+    var pool = oBankPool(), go = Math.min(oBk.n, pool.length);
+    return h + (pool.length ? '<button class="btn" data-bk="go" style="width:100%;margin-top:14px">ابدأ التدريب (' + go + ' ' + (go === 1 ? 'سؤال' : 'أسئلة') + ')</button>' : '<div class="sub" style="margin-top:12px;line-height:1.8">لا توجد أسئلة بهذه الخيارات، جرّب درساً أو صعوبة أخرى.</div>') + '</div>';
+  }
   function oRunStart(kind, qs, mins) {
     clearInterval(oRunT);
     oRun = { kind: kind, qs: qs, i: 0, ans: [], ends: mins ? Date.now() + mins * 60000 : 0, fin: false };
@@ -830,17 +860,18 @@ input:focus{outline:none;border-color:var(--teal)}
     if (r.fin) {
       r.qs.forEach(function (q, i) { if (r.ans[i] === q.a) n++; });
       var pct = Math.round(n / tot * 100), wrong = r.qs.filter(function (q, i) { return r.ans[i] !== q.a; }).length;
-      return '<div class="hero2"><small>' + (mock ? 'نتيجة الامتحان التجريبي' : 'نتيجة مراجعة الأخطاء') + '</small><h2>' + n + ' من ' + tot + ' · ' + pct + '٪</h2><small>' + (pct >= 85 ? 'ممتاز! جاهز للامتحان 👏' : pct >= 60 ? 'جيد، كرّر المراجعة لتتقن' : 'لا بأس، راجع الدروس وأعد المحاولة') + '</small></div>' +
+      return '<div class="hero2"><small>' + (mock ? 'نتيجة الامتحان التجريبي' : r.kind === 'bank' ? 'نتيجة التدريب' : 'نتيجة مراجعة الأخطاء') + '</small><h2>' + n + ' من ' + tot + ' · ' + pct + '٪</h2><small>' + (pct >= 85 ? 'ممتاز! جاهز للامتحان 👏' : pct >= 60 ? 'جيد، كرّر المراجعة لتتقن' : 'لا بأس، راجع الدروس وأعد المحاولة') + '</small></div>' +
         (wrong ? '<div class="card"><div class="sub" style="line-height:1.9">الأسئلة التي لم تُجب عنها صحيحاً محفوظة في «دفتر أخطائي» لتعيد حلها لاحقاً.</div></div>' : '') +
         '<button class="btn" data-rend="1" style="width:100%">رجوع</button>';
     }
     var q = r.qs[r.i], a = r.ans[r.i], left = r.ends ? Math.max(0, Math.round((r.ends - Date.now()) / 1000)) : 0;
-    var h = '<div class="card"><div class="row" style="gap:8px"><b style="flex:1">' + (mock ? '📝 امتحان تجريبي' : '📒 مراجعة أخطائي') + '</b><span class="sub">' + (r.i + 1) + ' / ' + tot + '</span>' + (r.ends ? '<span class="sub" id="orT">⏱ ' + oFmt(left) + '</span>' : '') + '</div><div class="bar"><i style="width:' + Math.round(r.i / tot * 100) + '%;background:var(--teal)"></i></div></div>' +
+    var h = '<div class="card"><div class="row" style="gap:8px"><b style="flex:1">' + (mock ? '📝 امتحان تجريبي' : r.kind === 'bank' ? '🏋️ تدريب من البنك' : '📒 مراجعة أخطائي') + '</b><span class="sub">' + (r.i + 1) + ' / ' + tot + '</span>' + (r.ends ? '<span class="sub" id="orT">⏱ ' + oFmt(left) + '</span>' : '') + '</div><div class="bar"><i style="width:' + Math.round(r.i / tot * 100) + '%;background:var(--teal)"></i></div></div>' +
       '<div class="card"><div style="font-weight:600;line-height:1.8">' + esc(q.t) + '</div>';
     q.o.forEach(function (o, oi) {
       var st = ''; if (a !== undefined) { if (oi === q.a) st = 'background:#e3f4ea;border-color:#3fa46a'; else if (oi === a) st = 'background:#fdeeed;border-color:#c0392b'; }
       h += '<button class="qo" style="' + st + '" data-rp="' + oi + '"' + (a !== undefined ? ' disabled' : '') + '>' + esc(o) + '</button>';
     });
+    if (a !== undefined && q.e) h += '<div style="background:#e9f3ed;border:1px solid #7fa58b;border-radius:12px;padding:10px 12px;margin-top:10px;line-height:1.9;color:#1b3a35"><b>💡 الشرح:</b> ' + esc(q.e) + '</div>';
     if (a !== undefined) h += '<button class="btn" data-rnx="1" style="width:100%;margin-top:12px">' + (r.i === tot - 1 ? 'عرض النتيجة' : 'التالي') + '</button>';
     return h + '</div><button class="btn alt" data-rend="1" style="width:100%">إنهاء والرجوع</button>';
   }
@@ -1083,7 +1114,7 @@ input:focus{outline:none;border-color:var(--teal)}
     if (oLessons === null) return h + oSkel(3);
     if (!oLessons.length) return h + '<div class="empty">لا توجد دروس في هذه الدورة بعد</div>' + oWaBtn(c);
     if (oAuto) { oAuto = false; var nx = oLessons.filter(function (x) { return !oDone(oCid, x.id); })[0] || oLessons[0]; oPlay = nx.id; }
-    return h + oRenewCard(c) + oProgBar(oLessons) + oPlanCard(c, oLessons) + oMockCard(oLessons) + oCertCard(c, oLessons) + oLessonsHtml(oLessons, '') + oWaBtn(c);
+    return h + oRenewCard(c) + oProgBar(oLessons) + oPlanCard(c, oLessons) + oMockCard(oLessons) + oBankCard(c, oLessons) + oCertCard(c, oLessons) + oLessonsHtml(oLessons, '') + oWaBtn(c);
   }
   function outView() {
     var ic = {home:'<path d="M3 11l9-8 9 8v9a1 1 0 01-1 1h-5v-6H9v6H4a1 1 0 01-1-1z"/>',cs:'<rect x="3" y="5" width="18" height="14" rx="3"/><path d="M10 9l5 3-5 3z"/>',pk:'<path d="M12 3l9 5-9 5-9-5zM3 13l9 5 9-5"/>',nt:'<path d="M4 5a2 2 0 012-2h13v16H6a2 2 0 00-2 2zM4 19a2 2 0 012-2h13"/>',me:'<circle cx="12" cy="8" r="4"/><path d="M4 21c1-5 5-7 8-7s7 2 8 7"/>'};
@@ -1189,6 +1220,18 @@ input:focus{outline:none;border-color:var(--teal)}
       var mq = oShuf(Object.keys(oMi).map(function (k) { return oMi[k]; })).slice(0, 10);
       if (mq.length) oRunStart('mist', mq, 0); return;
     }
+    else if (t.dataset.bk) {
+      if (t.dataset.bk === 'open') { oBk.cid = oCid; oBk.open = true; oBk.qs = null; oBk.err = ''; render(); oBankLoad(oCid); }
+      else if (t.dataset.bk === 'close') { oBk.open = false; render(); }
+      else if (t.dataset.bk === 'go') {
+        var bp = oBankPool(); if (!bp.length) return;
+        oRunStart('bank', oShuf(bp).slice(0, oBk.n).map(function (x) { return { t: x.t, o: x.o, a: x.a, e: x.e || '', c: oCid, l: x.l || '', k: oCid + '_b_' + x.id }; }), 0);
+      }
+      return;
+    }
+    else if (t.dataset.bkl !== undefined) { oBk.ls = t.dataset.bkl; render(); return; }
+    else if (t.dataset.bkd !== undefined) { oBk.df = +t.dataset.bkd || 0; render(); return; }
+    else if (t.dataset.bkn !== undefined) { oBk.n = +t.dataset.bkn || 10; render(); return; }
     else if (t.dataset.mock) {
       var al = []; (oLessons || []).forEach(function (L) { (L.q || []).forEach(function (x, i) { al.push({ t: x.t, o: x.o, a: x.a, c: oCid, l: L.id, k: oCid + '_' + L.id + '_' + i }); }); });
       oRunStart('mock', oShuf(al).slice(0, 10), 15); return;

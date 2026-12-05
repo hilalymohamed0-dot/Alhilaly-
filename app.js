@@ -1362,8 +1362,60 @@
     if (out.length > 10) return { err: 'الحد الأقصى 10 أسئلة للدرس.' };
     return { q: out };
   }
+  var qbOn = false, qbLs = '', qbDf = 2, qbTxt = '', qbList = null;
+  var QB_DF = { 1: 'سهل', 2: 'متوسط', 3: 'صعب' };
+  function qbParse(txt) {
+    var blocks = String(txt || '').replace(/\r/g, '').split(/\n\s*\n/).map(function (b) { return b.trim(); }).filter(Boolean), out = [];
+    for (var i = 0; i < blocks.length; i++) {
+      var ex = '';
+      var ln = blocks[i].split('\n').map(function (z) { return z.trim(); }).filter(Boolean).filter(function (z) {
+        var m = z.match(/^(?:الشرح|شرح)\s*[:：]\s*(.+)$/);
+        if (m) { ex = m[1].trim(); return false; }
+        return true;
+      });
+      if (ln.length < 3 || ln.length > 6) return { err: 'السؤال ' + (i + 1) + ': اكتب السؤال في سطر ثم من 2 إلى 5 خيارات، كل خيار في سطر (والشرح في سطر يبدأ بكلمة شرح:).' };
+      var opts = ln.slice(1), ok = -1, cnt = 0;
+      opts = opts.map(function (o, k) { if (o.charAt(0) === '*') { ok = k; cnt++; return o.slice(1).trim(); } return o; });
+      if (cnt !== 1) return { err: 'السؤال ' + (i + 1) + ': ضع علامة * قبل الجواب الصحيح (جواب واحد فقط).' };
+      out.push({ t: ln[0], o: opts, a: ok, e: ex });
+    }
+    if (!out.length) return { err: 'اكتب سؤالاً واحداً على الأقل.' };
+    if (out.length > 30) return { err: 'الحد الأقصى 30 سؤالاً في المرة الواحدة.' };
+    return { q: out };
+  }
+  function qbLoad(cid) {
+    if (!fs || !FX) return;
+    FX.getDocs(FX.collection(fs, 'courses', cid, 'qbank')).then(function (snap) {
+      var a = []; snap.forEach(function (d) { var o = d.data(); o.id = d.id; a.push(o); });
+      a.sort(function (x, y) { return (x.w || 0) - (y.w || 0); });
+      if (crSel === cid) { qbList = a; crRender(); }
+    }).catch(function (e) { if (crSel === cid) { qbList = []; crMsg = crErr(e, 'qbank'); crRender(); } });
+  }
+  function qbPanel(c) {
+    var h = '<div style="margin-top:12px;padding-top:8px;border-top:1px dashed rgba(128,128,128,.5)">';
+    if (!qbOn) return h + '<button class="btn" data-a="qbopen" style="width:100%">🏋️ بنك الأسئلة</button></div>';
+    var cnt = {}, gen = 0;
+    (qbList || []).forEach(function (x) { if (x.l) cnt[x.l] = (cnt[x.l] || 0) + 1; else gen++; });
+    h += '<div class="row" style="gap:8px"><div class="name" style="flex:1">🏋️ بنك الأسئلة' + (qbList ? ' (' + qbList.length + ')' : '') + '</div><button class="btn x" data-a="qbopen">إغلاق</button></div>';
+    h += '<div class="sub" style="margin-top:8px">اختر الدرس</div><div class="chips">' +
+      '<button class="chip' + (!qbLs ? ' on' : '') + '" data-a="qbls" data-v="_g">أسئلة عامة (' + gen + ')</button>' +
+      (crLessons || []).map(function (x) { return '<button class="chip' + (qbLs === x.id ? ' on' : '') + '" data-a="qbls" data-v="' + esc(x.id) + '">' + esc(String(x.t || '').slice(0, 22)) + ' (' + (cnt[x.id] || 0) + ')</button>'; }).join('') + '</div>';
+    var cur = (qbList || []).filter(function (x) { return (x.l || '') === qbLs; });
+    if (qbList === null) h += '<div class="sub" style="margin-top:8px">جارٍ التحميل...</div>';
+    else if (!cur.length) h += '<div class="sub" style="margin-top:8px">لا توجد أسئلة في هذا الاختيار بعد.</div>';
+    else h += cur.map(function (x, i) {
+      return '<div class="row" style="margin-top:8px;gap:6px"><div class="sub" style="flex:1;line-height:1.7">' + (i + 1) + '. ' + esc(String(x.t || '').slice(0, 70)) + ' <span class="sub">· ' + (QB_DF[x.d] || 'متوسط') + (x.e ? ' · 💡' : '') + '</span></div><button class="btn x" data-a="qbdel" data-id="' + esc(x.id) + '">حذف</button></div>';
+    }).join('');
+    h += '<div class="sub" style="margin-top:12px">صعوبة الأسئلة التي ستضيفها</div><div class="chips">' +
+      [1, 2, 3].map(function (d) { return '<button class="chip' + (qbDf === d ? ' on' : '') + '" data-a="qbdf" data-v="' + d + '">' + QB_DF[d] + '</button>'; }).join('') + '</div>' +
+      '<div class="sub" style="margin-top:8px;line-height:1.9">اكتب كل سؤال في سطر، ثم الخيارات كل خيار في سطر، وضع <b>*</b> قبل الجواب الصحيح، ويمكنك إضافة سطر <b>شرح:</b> بعد الخيارات. اترك سطراً فارغاً بين الأسئلة (حتى 30 سؤالاً دفعة واحدة).<br>مثال:<br>ما نهاية 2x عندما x→3؟<br>5<br>*6<br>9<br>شرح: نعوّض x بـ 3 مباشرة فتصبح 6.</div>' +
+      '<textarea id="qbt" rows="10" style="width:100%;margin-top:6px;border-radius:10px;padding:10px;font:inherit;direction:rtl">' + esc(qbTxt) + '</textarea>' +
+      '<button class="btn" data-a="qbadd" style="margin-top:6px;width:100%">إضافة الأسئلة إلى البنك</button></div>';
+    return h;
+  }
   function crCapture() {
     var qz1 = document.getElementById('qzt'); if (qz1) qzTxt = qz1.value;
+    var qb1 = document.getElementById('qbt'); if (qb1) qbTxt = qb1.value;
     var ch1 = document.getElementById('cht'); if (ch1) chTxt = ch1.value;
     var a = document.getElementById('crt'), b = document.getElementById('crd'), c = document.getElementById('crp'), d = document.getElementById('lst'), e = document.getElementById('lsu');
     if (a) crT = a.value; if (b) crD = b.value; if (c) crP = c.value; if (d) lsT = d.value; if (e) lsU = e.value;
@@ -1401,7 +1453,7 @@
     }).join('');
     h += '<input id="lst" placeholder="عنوان الدرس" value="' + esc(lsT) + '" style="margin-top:8px">' +
       '<input id="lsu" dir="ltr" placeholder="https://youtu.be/..." value="' + esc(lsU) + '" style="margin-top:8px;text-align:left">' +
-      '<button class="btn" data-a="lsadd" style="margin-top:8px;width:100%">إضافة الدرس</button>' +
+      '<button class="btn" data-a="lsadd" style="margin-top:8px;width:100%">إضافة الدرس</button>' + qbPanel(c) +
       '<div class="row" style="margin-top:8px;gap:8px"><button class="btn x" data-a="crtog" data-id="' + esc(c.id) + '" style="flex:1">' + (c.off ? 'إظهار الدورة' : 'إخفاء الدورة') + '</button>' +
       '<button class="btn x" data-a="crdel" data-id="' + esc(c.id) + '" style="flex:1">حذف الدورة</button></div></div>';
     return h;
@@ -1632,12 +1684,14 @@
   function bkMake() {
     if (!isAdmin || bkBusy || !fs || !FX) return;
     bkBusy = true; bkMsg = ''; render();
-    var out = { app: 'hilali-platform', v: 1, date: today(), data: {}, lessons: {} };
+    var out = { app: 'hilali-platform', v: 1, date: today(), data: {}, lessons: {}, qbank: {} };
     Promise.all(BK_COLS.map(function (n) {
       return FX.getDocs(FX.collection(fs, n)).then(function (snap) { var a = []; snap.forEach(function (d) { a.push({ id: d.id, d: bkClean(d.data()) }); }); out.data[n] = a; });
     })).then(function () {
       return Promise.all(out.data.courses.map(function (c) {
-        return FX.getDocs(FX.collection(fs, 'courses', c.id, 'lessons')).then(function (snap) { var a = []; snap.forEach(function (d) { a.push({ id: d.id, d: bkClean(d.data()) }); }); out.lessons[c.id] = a; });
+        return FX.getDocs(FX.collection(fs, 'courses', c.id, 'lessons')).then(function (snap) { var a = []; snap.forEach(function (d) { a.push({ id: d.id, d: bkClean(d.data()) }); }); out.lessons[c.id] = a; }).then(function () {
+          return FX.getDocs(FX.collection(fs, 'courses', c.id, 'qbank')).then(function (sn3) { var b = []; sn3.forEach(function (d) { b.push({ id: d.id, d: bkClean(d.data()) }); }); out.qbank[c.id] = b; }).catch(function () { out.qbank[c.id] = []; });
+        });
       }));
     }).then(function () {
       var cnt = 0; Object.keys(out.data).forEach(function (k) { cnt += out.data[k].length; });
@@ -1662,6 +1716,7 @@
       var jobs = [], n = 0;
       BK_RESTORE.forEach(function (c) { (o.data[c] || []).forEach(function (x) { jobs.push([[c, x.id], x.d]); }); });
       Object.keys(o.lessons || {}).forEach(function (cid) { o.lessons[cid].forEach(function (x) { jobs.push([['courses', cid, 'lessons', x.id], x.d]); }); });
+      Object.keys(o.qbank || {}).forEach(function (cid) { o.qbank[cid].forEach(function (x) { jobs.push([['courses', cid, 'qbank', x.id], x.d]); }); });
       if (!jobs.length) { alert('الملف لا يحتوي بيانات للاسترجاع.'); return; }
       if (!confirm('سيتم كتابة ' + jobs.length + ' عنصراً (تاريخ النسخة: ' + (o.date || '؟') + ') فوق ما يطابقها في المنصة. هل تريد المتابعة؟')) return;
       bkBusy = true; bkMsg = 'جارٍ الاسترجاع...'; render();
@@ -2284,7 +2339,7 @@
       }).catch(function (e) { crMsg = crErr(e, 'cradd'); crRender(); });
       return;
     }
-    else if (a === 'crsel') { crSel = (crSel === id) ? '' : id; lsT = ''; lsU = ''; crMsg = ''; crLessons = null; if (crSel) crLessonsLoad(crSel); }
+    else if (a === 'crsel') { crSel = (crSel === id) ? '' : id; lsT = ''; lsU = ''; crMsg = ''; crLessons = null; qbOn = false; qbList = null; qbLs = ''; qbTxt = ''; if (crSel) crLessonsLoad(crSel); }
     else if (a === 'crtog') {
       var ctc = (crList || []).filter(function (x) { return x.id === id; })[0];
       if (!ctc) return;
@@ -2297,6 +2352,8 @@
       FX.getDocs(FX.collection(fs, 'courses', id, 'lessons')).then(function (snap) {
         var ps = []; snap.forEach(function (d) { ps.push(FX.deleteDoc(d.ref)); });
         return Promise.all(ps);
+      }).then(function () {
+        return FX.getDocs(FX.collection(fs, 'courses', id, 'qbank')).then(function (sn2) { var p2 = []; sn2.forEach(function (d) { p2.push(FX.deleteDoc(d.ref)); }); return Promise.all(p2); }).catch(function () {});
       }).then(function () { return FX.deleteDoc(FX.doc(fs, 'courses', id)); }).then(function () {
         crSel = ''; crLessons = null; crMsg = '✓ تم حذف الدورة.'; crLoad();
       }).catch(function (e) { crMsg = crErr(e, 'crdel'); crRender(); });
@@ -2370,6 +2427,27 @@
     else if (a === 'lschdel') {
       if (!confirm('مسح علامات هذا الدرس؟')) return;
       FX.updateDoc(FX.doc(fs, 'courses', crSel, 'lessons', id), { ch: [] }).then(function () { crMsg = '✓ تم مسح العلامات.'; chOpen = ''; chTxt = ''; crLessonsLoad(crSel); }).catch(function (e) { crMsg = crErr(e, 'lschdel'); crRender(); });
+      return;
+    }
+    else if (a === 'qbopen') {
+      crCapture(); qbOn = !qbOn; crMsg = '';
+      if (qbOn) { qbList = null; qbLs = (crLessons && crLessons[0]) ? crLessons[0].id : ''; qbLoad(crSel); }
+    }
+    else if (a === 'qbls') { crCapture(); qbLs = t.dataset.v === '_g' ? '' : t.dataset.v; }
+    else if (a === 'qbdf') { crCapture(); qbDf = parseInt(t.dataset.v, 10) || 2; }
+    else if (a === 'qbadd') {
+      crCapture(); var qbp = qbParse(qbTxt);
+      if (qbp.err) { alert(qbp.err); return; }
+      if (!crSel || !fs || !FX) { alert('تأكد من الاتصال بالإنترنت.'); return; }
+      var qbT0 = Date.now(), qbL0 = qbLs, qbD0 = qbDf;
+      Promise.all(qbp.q.map(function (x, i) {
+        return FX.setDoc(FX.doc(fs, 'courses', crSel, 'qbank', 'q' + qbT0.toString(36) + i), { l: qbL0, t: x.t, o: x.o, a: x.a, d: qbD0, e: x.e || '', w: qbT0 + i });
+      })).then(function () { qbTxt = ''; crMsg = '✓ تمت إضافة ' + qbp.q.length + ' سؤالاً إلى البنك.'; qbLoad(crSel); }).catch(function (e) { crMsg = crErr(e, 'qbadd'); crRender(); });
+      return;
+    }
+    else if (a === 'qbdel') {
+      if (!crSel || !confirm('حذف هذا السؤال من البنك؟')) return;
+      FX.deleteDoc(FX.doc(fs, 'courses', crSel, 'qbank', id)).then(function () { qbLoad(crSel); }).catch(function (e) { crMsg = crErr(e, 'qbdel'); crRender(); });
       return;
     }
     else if (a === 'lsqz') {
