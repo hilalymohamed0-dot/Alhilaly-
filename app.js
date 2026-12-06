@@ -1590,6 +1590,38 @@
     }).join('');
   }
 
+  // ===== أسئلة الطلاب (منصة الهلالي) =====
+  var qaList = null, qaMsg = '', qaDraft = {}, qaBig = '', qaFlt = 'new';
+  function qaNew() { return (qaList || []).filter(function (x) { return x.st !== 'done'; }).length; }
+  function qaDate(ms) { var d = new Date(ms || 0); return new Date(d - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16).replace('T', ' '); }
+  function qaLoad() {
+    if (!fs || !FX) return;
+    FX.getDocs(FX.collection(fs, 'qa')).then(function (snap) {
+      var a = []; snap.forEach(function (d) { var o = d.data(); o.id = d.id; a.push(o); });
+      a.sort(function (x, y) { return (y.w || 0) - (x.w || 0); });
+      qaList = a; render();
+    }).catch(function (e) { if (qaList === null) qaList = []; qaMsg = crErr(e, 'qa'); render(); });
+  }
+  function qaView() {
+    if (!isAdmin) return '<div class="empty">صفحة الأسئلة متاحة للإدارة فقط.</div>';
+    var h = '<div class="card"><div class="name">أسئلة الطلاب (' + qaNew() + ' بانتظار الجواب)</div><div class="chips" style="margin-top:6px">' +
+      [['new', 'بانتظار الجواب'], ['done', 'تمت الإجابة'], ['all', 'الكل']].map(function (k) { return '<button class="chip' + (qaFlt === k[0] ? ' on' : '') + '" data-a="qaflt" data-v="' + k[0] + '">' + k[1] + '</button>'; }).join('') + '</div>' +
+      (qaMsg ? '<div class="sub" style="margin-top:6px;color:#1a6f6f;line-height:1.8">' + esc(qaMsg) + '</div>' : '') + '</div>';
+    if (qaList === null) return h + '<div class="empty">جارٍ التحميل...</div>';
+    var L = qaList.filter(function (x) { return qaFlt === 'all' || (qaFlt === 'done' ? x.st === 'done' : x.st !== 'done'); });
+    if (!L.length) return h + '<div class="empty">لا توجد أسئلة</div>';
+    return h + L.map(function (x) {
+      var big = qaBig === x.id, dr = qaDraft[x.id] !== undefined ? qaDraft[x.id] : (x.a || '');
+      return '<div class="card"><div class="row" style="gap:8px"><div style="flex:1"><div class="name">' + esc(x.n || 'بدون اسم') + '</div><div class="sub" dir="ltr" style="text-align:right">' + esc(x.ph || '') + '</div></div>' +
+        '<span class="sub" style="font-weight:bold;white-space:nowrap">' + (x.st === 'done' ? '✅ تمت الإجابة' : '⏳ جديد') + '</span></div>' +
+        '<div class="sub" style="margin-top:6px;line-height:1.8">' + esc(x.ct || '') + ' · ' + esc(x.lt || '') + '<br><span dir="ltr">' + qaDate(x.w) + '</span></div>' +
+        '<div style="margin-top:8px;line-height:1.9;white-space:pre-wrap">' + esc(x.q || '') + '</div>' +
+        (x.img ? '<button class="btn x" data-a="qabig" data-id="' + esc(x.id) + '" style="margin-top:6px">' + (big ? 'إخفاء الصورة' : 'عرض الصورة') + '</button>' + (big ? '<img src="' + x.img + '" style="display:block;width:100%;margin-top:8px;border-radius:10px">' : '') : '') +
+        '<textarea id="qaa_' + esc(x.id) + '" rows="3" placeholder="اكتب جوابك للطالب..." style="margin-top:8px;width:100%">' + esc(dr) + '</textarea>' +
+        '<div class="row" style="margin-top:8px;gap:8px"><button class="btn" data-a="qaans" data-id="' + esc(x.id) + '" style="flex:1">' + (x.st === 'done' ? 'تحديث الجواب' : 'إرسال الجواب') + '</button><button class="btn x" data-a="qadel" data-id="' + esc(x.id) + '">حذف</button></div></div>';
+    }).join('');
+  }
+
   // ===== الباقات والملازم (منصة الهلالي) =====
   var pkList = null, pkMsg = '', pkT = '', pkD = '', pkP = '', pkSel = {};
   var ntList = null, ntMsg = '', ntT = '', ntM = '', ntU = '';
@@ -1903,14 +1935,14 @@
     { id: 'm', t: 'الدراسة', k: [['mk', 'العلامات'], ['sm', 'المذاكرة'], ['sc', 'جدول الحصص']] },
     { id: 'f', t: 'الأقساط', k: [['fe', 'الأقساط']] },
     { id: 'n', t: 'الإعلانات', k: [['an', 'الإعلانات'], ['hw', 'واجبات وامتحانات']] },
-    { id: 'o', t: 'الدورات', k: [['cr', 'الدورات'], ['sb', 'المشتركون'], ['rq', 'طلبات الاشتراك'], ['ex', 'قرب الانتهاء'], ['dash', 'لوحة الأرقام'], ['cd', 'أكواد وإعلانات'], ['pk', 'الباقات'], ['nts', 'الملازم'], ['bk', 'النسخ الاحتياطي'], ['stt', 'الإحصائيات']] },
+    { id: 'o', t: 'الدورات', k: [['cr', 'الدورات'], ['sb', 'المشتركون'], ['rq', 'طلبات الاشتراك'], ['qa', 'أسئلة الطلاب'], ['ex', 'قرب الانتهاء'], ['dash', 'لوحة الأرقام'], ['cd', 'أكواد وإعلانات'], ['pk', 'الباقات'], ['nts', 'الملازم'], ['bk', 'النسخ الاحتياطي'], ['stt', 'الإحصائيات']] },
     { id: 'l', t: 'السجل', k: [['lg', 'سجل التعديلات']] }
   ];
   var lastIn = {};
 
   function render() {
     if (authState !== 'in') { app.innerHTML = authView(); return; }
-    var v = tab === 'st' ? studentsView() : tab === 'at' ? attView() : tab === 'rp' ? repView() : tab === 'mk' ? marksView() : tab === 'fe' ? feesView() : tab === 'an' ? annView() : tab === 'wk' ? wkView() : tab === 'mp' ? mpView() : tab === 'pt' ? portalView() : tab === 'sm' ? smView() : tab === 'hw' ? hwView() : tab === 'fl' ? flView() : tab === 'sc' ? scView() : tab === 'lg' ? lgView() : tab === 'cr' ? crView() : tab === 'sb' ? sbView() : tab === 'rq' ? rqView() : tab === 'stt' ? anView() : tab === 'dash' ? dashView() : tab === 'cd' ? cdView() : tab === 'ex' ? exView() : tab === 'pk' ? pkView() : tab === 'nts' ? ntView() : tab === 'bk' ? bkView() : stuView();
+    var v = tab === 'st' ? studentsView() : tab === 'at' ? attView() : tab === 'rp' ? repView() : tab === 'mk' ? marksView() : tab === 'fe' ? feesView() : tab === 'an' ? annView() : tab === 'wk' ? wkView() : tab === 'mp' ? mpView() : tab === 'pt' ? portalView() : tab === 'sm' ? smView() : tab === 'hw' ? hwView() : tab === 'fl' ? flView() : tab === 'sc' ? scView() : tab === 'lg' ? lgView() : tab === 'cr' ? crView() : tab === 'sb' ? sbView() : tab === 'rq' ? rqView() : tab === 'stt' ? anView() : tab === 'dash' ? dashView() : tab === 'cd' ? cdView() : tab === 'ex' ? exView() : tab === 'pk' ? pkView() : tab === 'nts' ? ntView() : tab === 'bk' ? bkView() : tab === 'qa' ? qaView() : stuView();
     var ph = '';
     if (tab === 'rp') ph = printHead('تقرير الصف الشهري');
     else if (tab === 'sr' && curStudent()) ph = printHead('تقرير الطالب: ' + curStudent().name, false, stuAll ? 'كل المدة' : 'الشهر: ' + month);
@@ -1920,7 +1952,7 @@
     GROUPS.forEach(function (g) { if (g.k.some(function (x) { return x[0] === tab; })) { cur = g; lastIn[g.id] = tab; } });
     var flN = 0; try { flN = flList().length; } catch (e) { flN = 0; }
     function n(g) { return '<button class="' + (cur === g ? 'on' : '') + '" data-a="tab" data-v="' + (lastIn[g.id] || g.k[0][0]) + '">' + g.t + (g.id === 'a' && flN ? ' <span style="background:#c0392b;color:#fff;border-radius:999px;padding:0 6px;font-size:11px">' + flN + '</span>' : '') + '</button>'; }
-    var sub = cur && cur.k.length > 1 ? '<div class="subnav noprint">' + cur.k.map(function (x) { return '<button class="chip' + (tab === x[0] ? ' on' : '') + '" data-a="tab" data-v="' + x[0] + '">' + x[1] + (x[0] === 'fl' && flN ? ' (' + flN + ')' : '') + '</button>'; }).join('') + '</div>' : '';
+    var sub = cur && cur.k.length > 1 ? '<div class="subnav noprint">' + cur.k.map(function (x) { return '<button class="chip' + (tab === x[0] ? ' on' : '') + '" data-a="tab" data-v="' + x[0] + '">' + x[1] + (x[0] === 'fl' && flN ? ' (' + flN + ')' : '') + (x[0] === 'qa' && qaNew() ? ' (' + qaNew() + ')' : '') + '</button>'; }).join('') + '</div>' : '';
     app.innerHTML = '<header class="brand"><img src="icon-192.png" alt=""><div><h1>' + (COURSES ? 'إدارة منصة هلالي' : 'معهد الهلالي') + '</h1><span>' + TITLE + cloudHTML() + '</span></div>' + (COURSES ? '<a class="back" href="javascript:void(0)" data-a="logout">خروج</a>' : '<a class="back" href="index.html">الرئيسية</a>') + '</header>' +
       '<nav>' + GROUPS.filter(grpOk).map(n).join('') + '</nav>' + sub + (tab === 'st' ? '' : (COURSES ? bkBanner() : backupBanner())) + ph + v;
   }
@@ -2283,7 +2315,7 @@
     if (a === 'smdel') { smDel(t.dataset.id); return; }
     if (a === 'smvid') { smVideo(); return; }
     if (a === 'restore') { var rf = document.getElementById('rf'); if (rf) rf.click(); return; }
-    if (a === 'tab') { tab = t.dataset.v; if (tab === 'sm') smLoad(); if (tab === 'cr') crLoad(); if (tab === 'sb') sbLoad(); if (tab === 'rq') rqLoad(); if (tab === 'ex') { sbLoad(); pkLoad(); } if (tab === 'dash') { sbLoad(); rqLoad(); } if (tab === 'cd') cdLoad(); if (tab === 'pk') { pkLoad(); if (crList === null) crLoad(); } if (tab === 'nts') ntLoad(); if (tab === 'stt') anLoad(); }
+    if (a === 'tab') { tab = t.dataset.v; if (tab === 'sm') smLoad(); if (tab === 'cr') crLoad(); if (tab === 'sb') sbLoad(); if (tab === 'rq') rqLoad(); if (tab === 'ex') { sbLoad(); pkLoad(); } if (tab === 'dash') { sbLoad(); rqLoad(); } if (tab === 'cd') cdLoad(); if (tab === 'pk') { pkLoad(); if (crList === null) crLoad(); } if (tab === 'nts') ntLoad(); if (tab === 'qa') qaLoad(); if (tab === 'stt') anLoad(); }
     else if (a === 'smsubj') { smSubj = t.dataset.v; }
     else if (a === 'pksel') { pkCap(); pkSel[t.dataset.v] = !pkSel[t.dataset.v]; render(); return; }
     else if (a === 'pkadd') {
@@ -2540,6 +2572,23 @@
       FX.deleteDoc(FX.doc(fs, 'reqs', id)).then(function () { rqLoad(); }).catch(function (e) { rqMsg = crErr(e, 'rqdel'); render(); });
       return;
     }
+    else if (a === 'qaflt') { qaFlt = t.dataset.v; qaMsg = ''; }
+    else if (a === 'qabig') { qaBig = (qaBig === id) ? '' : id; }
+    else if (a === 'qaans') {
+      var qx = (qaList || []).filter(function (x) { return x.id === id; })[0];
+      if (!qx) return;
+      var qta = document.getElementById('qaa_' + id), qtx = String(qta ? qta.value : (qaDraft[id] || '')).trim();
+      if (!qtx) { alert('اكتب الجواب أولاً.'); return; }
+      FX.updateDoc(FX.doc(fs, 'qa', id), { a: qtx.slice(0, 2000), st: 'done', t: Date.now() }).then(function () {
+        delete qaDraft[id]; qaMsg = '✓ تم إرسال الجواب للطالب.'; qaLoad();
+      }).catch(function (e) { qaMsg = crErr(e, 'qaans'); render(); });
+      return;
+    }
+    else if (a === 'qadel') {
+      if (!confirm('حذف هذا السؤال نهائياً؟')) return;
+      FX.deleteDoc(FX.doc(fs, 'qa', id)).then(function () { delete qaDraft[id]; qaLoad(); }).catch(function (e) { qaMsg = crErr(e, 'qadel'); render(); });
+      return;
+    }
     else if (a === 'crlv') { crL = t.dataset.v; }
     else if (a === 'scday') { scDay = parseInt(t.dataset.v, 10); }
     else if (a === 'scsubj') { scSubj = t.dataset.v; }
@@ -2789,6 +2838,7 @@
     if (e.target.id === 'smu') { smUrl = e.target.value; return; }
     if (e.target.id === 'pyn' || e.target.id === 'pyw') { rqCapture(); return; }
     if (e.target.id === 'crs' || e.target.id === 'crm' || e.target.id === 'crt' || e.target.id === 'crd' || e.target.id === 'crp' || e.target.id === 'lst' || e.target.id === 'lsu') { crCapture(); return; }
+    if (/^qaa_/.test(e.target.id)) { qaDraft[e.target.id.slice(4)] = e.target.value; return; }
     if (e.target.id === 'hwt') { hwTitle = e.target.value; return; }
     if (e.target.id === 'hwd') { hwDate = e.target.value; return; }
     if (e.target.id !== 'sq') return;
@@ -3045,7 +3095,7 @@
               if (u) {
                 curEmail = u.email || ''; isAdmin = curEmail.toLowerCase() === ADMIN; authState = 'in';
                 try { if (!fs) initSync(a, m[1]); } catch (e) { console.log('sync init', e); }
-                if (COURSES) crLoad();
+                if (COURSES) { crLoad(); qaLoad(); }
               } else { authState = 'out'; if (!COURSES) location.replace('index.html'); }
               render();
             });

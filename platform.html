@@ -684,7 +684,7 @@ input:focus{outline:none;border-color:var(--teal)}
     });
   }
   document.addEventListener('input', function (e) {
-    var t = e.target; if (!t || t.id !== 'onote') return;
+    var t = e.target; if (t && t.id === 'oqt') { oQaTxt = t.value; return; } if (!t || t.id !== 'onote') return;
     var c = t.dataset.nc, l = t.dataset.nl; (oNt[c] = oNt[c] || {})[l] = t.value; oSv('hl_nt_', oNt);
     clearTimeout(oNtT); oNtT = setTimeout(function () {
       if (!OUT) return; var m = {}; m[c] = {}; m[c][l] = t.value;
@@ -989,7 +989,7 @@ input:focus{outline:none;border-color:var(--teal)}
     }).then(function (r) {
       var a = []; r[0].forEach(function (d) { var o = d.data(); o.id = d.id; if (!o.off) a.push(o); });
       a.sort(function (x, y) { return (x.w || 0) - (y.w || 0); });
-      oCourses = a; oSubs = r[1].exists() ? (r[1].data().c || {}) : {}; render();
+      oCourses = a; oSubs = r[1].exists() ? (r[1].data().c || {}) : {}; render(); oQaLoad(true);
     }).catch(function (e) { console.log(e); oCourses = []; oMsg = 'تعذّر تحميل الدورات. تأكد من الإنترنت ثم أعد فتح التطبيق.'; render(); });
   }
   function oPackOwned(p) { return (oSubs[p.id] || 0) > Date.now(); }
@@ -1032,7 +1032,8 @@ input:focus{outline:none;border-color:var(--teal)}
   function oOpen(cid) {
     var c = (oCourses || []).filter(function (x) { return x.id === cid; })[0];
     if (!c) return;
-    oCid = cid; oPlay = ''; oLessons = null; oMsg = ''; oTx = ''; oRcpt = ''; render();
+    oCid = cid; oPlay = ''; oLessons = null; oMsg = ''; oTx = ''; oRcpt = ''; oQaMsg = ''; render();
+    oQaLoad(false);
     oRefresh().then(function () {
       if (oCid !== cid) return;
       render();
@@ -1086,13 +1087,85 @@ input:focus{outline:none;border-color:var(--teal)}
     var msg = 'السلام عليكم، عندي سؤال عن دورة: ' + c.t + (OUT && OUT.name ? ' (' + OUT.name + ')' : '');
     return '<a class="btn alt" href="https://wa.me/' + n + '?text=' + encodeURIComponent(msg) + '" target="_blank" rel="noopener" style="display:block;text-align:center;text-decoration:none;margin-top:10px">💬 اسأل الإدارة عبر واتساب</a>';
   }
+  var oQa = null, oQaTxt = '', oQaImg = '', oQaMsg = '', oQaBusy = false;
+  function oQaSeen() { try { return JSON.parse(localStorage.getItem('hl_qs_' + (OUT ? OUT.phone : '')) || '[]'); } catch (e) { return []; } }
+  function oQaMarkSeen(lid) {
+    if (!OUT || !oQa) return;
+    var s = oQaSeen(), ch = false;
+    oQa.forEach(function (x) { if (x.st === 'done' && x.cid === oCid && x.lid === lid && s.indexOf(x.id) < 0) { s.push(x.id); ch = true; } });
+    if (ch) { try { localStorage.setItem('hl_qs_' + OUT.phone, JSON.stringify(s.slice(-300))); } catch (e) {} }
+  }
+  function oQaFresh() { var s = oQaSeen(); return (oQa || []).filter(function (x) { return x.st === 'done' && s.indexOf(x.id) < 0; }); }
+  function oQaLoad(show) {
+    if (!OUT || !FS || !FSM) return;
+    var ph = OUT.phone;
+    FSM.getDocs(FSM.query(FSM.collection(FS, 'qa'), FSM.where('ph', '==', ph))).then(function (snap) {
+      if (!OUT || OUT.phone !== ph) return;
+      var a = []; snap.forEach(function (d) { var o = d.data(); o.id = d.id; a.push(o); });
+      a.sort(function (x, y) { return (y.w || 0) - (x.w || 0); });
+      oQa = a;
+      if (show && oQaFresh().length) oToast('👨‍🏫 وصلك جواب من المدرس على سؤالك');
+      render();
+    }).catch(function (e) { console.log('qa', e); if (oQa === null) { oQa = []; render(); } });
+  }
+  function oQaDate(ms) { var d = new Date(ms || 0); return new Date(d - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10); }
+  function oQaBox(pl) {
+    var c = (oCourses || []).filter(function (z) { return z.id === oCid; })[0];
+    if (!c || !oAccess(c)) return '';
+    var mine = (oQa || []).filter(function (x) { return x.cid === oCid && x.lid === pl.id; });
+    var h = '<div class="name" style="margin-top:14px;font-size:15px">🙋 اسأل المدرس</div>' +
+      '<textarea class="nbx" id="oqt" rows="3" maxlength="1000" placeholder="اكتب سؤالك عن هذا الدرس...">' + esc(oQaTxt) + '</textarea>' +
+      '<div class="row" style="gap:8px;margin:6px 0;justify-content:flex-start"><label class="btn sm alt" style="margin:0;cursor:pointer">📷 إرفاق صورة<input type="file" id="oqf" accept="image/*" style="display:none"></label>' +
+      '<button class="btn sm" data-qasend="1" style="margin:0"' + (oQaBusy ? ' disabled' : '') + '>' + (oQaBusy ? 'جارٍ الإرسال...' : 'إرسال السؤال') + '</button></div>';
+    if (oQaImg) h += '<div style="margin:6px 0"><img src="' + oQaImg + '" style="max-width:140px;border-radius:8px;display:block"><button class="btn sm alt" data-qarm="1" style="margin:6px 0 0">إزالة الصورة</button></div>';
+    if (oQaMsg) h += '<div class="sub" style="line-height:1.8;margin:4px 0">' + esc(oQaMsg) + '</div>';
+    mine.forEach(function (x) {
+      h += '<div class="note" style="margin-top:8px"><div class="sub" style="font-size:12px">سؤالك · ' + oQaDate(x.w) + '</div><div style="line-height:1.8;white-space:pre-wrap">' + esc(x.q) + '</div>' +
+        (x.img ? '<img src="' + esc(x.img) + '" style="max-width:140px;border-radius:8px;margin-top:6px;display:block">' : '') +
+        (x.st === 'done' ? '<div style="margin-top:8px;padding-top:8px;border-top:1px solid rgba(128,128,128,.25)"><div class="sub" style="font-size:12px">✅ جواب المدرس · ' + oQaDate(x.t) + '</div><div style="line-height:1.8;white-space:pre-wrap">' + esc(x.a || '') + '</div></div>'
+          : '<div class="sub" style="margin-top:6px;font-size:12px">⏳ بانتظار جواب المدرس</div>') + '</div>';
+    });
+    return h;
+  }
+  function oQaFreshCard() {
+    var f = oQaFresh().filter(function (x) { return x.cid === oCid; });
+    return f.map(function (x) {
+      return '<div class="card"><div class="name">💬 وصلك جواب من المدرس</div><div class="sub" style="line-height:1.8;margin-top:4px">درس: ' + esc(x.lt || '') + '</div><button class="btn sm" data-play="' + esc(x.lid) + '" style="margin-top:6px">اعرض الجواب</button></div>';
+    }).join('');
+  }
+  function oQaHomeCard() {
+    var f = oQaFresh();
+    if (!f.length) return '';
+    var x = f[0];
+    return '<div class="card"><div class="name">💬 ' + (f.length > 1 ? 'وصلتك ' + f.length + ' أجوبة من المدرس' : 'وصلك جواب من المدرس') + '</div><div class="sub" style="line-height:1.8;margin-top:4px">' + esc(x.ct || '') + ' · ' + esc(x.lt || '') + '</div><button class="btn sm" data-oc="' + esc(x.cid) + '" style="margin-top:6px">افتح الدورة</button></div>';
+  }
+  function oQaSend() {
+    if (oQaBusy || !OUT) return;
+    var pl = (oLessons || []).filter(function (x) { return x.id === oPlay; })[0];
+    var c = (oCourses || []).filter(function (z) { return z.id === oCid; })[0];
+    if (!pl || !c) return;
+    var q = String(oQaTxt || '').trim();
+    if (q.length < 3) { oQaMsg = 'اكتب سؤالك أولاً.'; render(); return; }
+    var pend = (oQa || []).filter(function (x) { return x.lid === pl.id && x.cid === oCid && x.st !== 'done'; }).length;
+    if (pend >= 3) { oQaMsg = 'لديك ثلاثة أسئلة بانتظار الجواب في هذا الدرس. انتظر جواب المدرس ثم اسأل من جديد.'; render(); return; }
+    oQaBusy = true; oQaMsg = ''; render();
+    var id = 'q' + OUT.phone + '_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5);
+    FSM.setDoc(FSM.doc(FS, 'qa', id), { ph: OUT.phone, n: OUT.name || '', cid: oCid, ct: c.t || '', lid: pl.id, lt: pl.t || '', q: q.slice(0, 1000), img: oQaImg || '', st: 'new', w: Date.now() }).then(function () {
+      oQaTxt = ''; oQaImg = ''; oQaBusy = false; oQaMsg = '✓ وصل سؤالك للمدرس. سيظهر الجواب هنا تحت سؤالك.';
+      oQaLoad(false);
+    }).catch(function (e) {
+      console.log('qasend', e); oQaBusy = false;
+      oQaMsg = (e && e.code === 'permission-denied') ? 'تعذّر الإرسال: صلاحية الأسئلة غير مفعّلة بعد. تواصل مع الإدارة.' : 'تعذّر الإرسال. تأكد من الإنترنت وحاول مجدداً.';
+      render();
+    });
+  }
   function oLessonsHtml(list, head) {
     var pl = oPlay ? list.filter(function (x) { return x.id === oPlay; })[0] : null, pe = pl ? ytEmbed(pl.u) : '', pv = '';
     var peBase = pe; if (pe && oStart > 0 && pe.indexOf('youtube-nocookie') > -1) pe += '&start=' + oStart + '&autoplay=1';
     if (pl && pe) {
       var wm = esc((OUT.name || '') + ' · ' + OUT.phone);
       pv = '<div class="card"><div class="name">' + esc(pl.t) + '</div><div class="vwrap"><iframe src="' + esc(pe) + '" allow="encrypted-media; picture-in-picture" referrerpolicy="strict-origin-when-cross-origin"></iframe><div class="wm">' + wm + '</div><div class="wm wm2">' + wm + '</div>' + (pe.indexOf('https://drive.google.com/') === 0 ? '<div class="wb"></div>' : '') + '</div>' +
-        '<div class="sub" style="margin-top:6px;line-height:1.8">الفيديو للمشاهدة داخل التطبيق فقط، واسمك ورقمك ظاهران عليه.</div>' + oChHtml(pl, peBase) + oNoteBox(pl) + '<button class="btn" data-done="' + esc(pl.id) + '"' + (pl.q && pl.q.length ? '' : ' data-adv="1"') + '>' + (oDone(oCid, pl.id) ? '✓ مكتمل (اضغط للإلغاء)' : (pl.q && pl.q.length ? 'تمّت المشاهدة ✓' : 'تمّت المشاهدة ✓ والتالي')) + '</button><button class="btn alt" id="oplayx">إغلاق الفيديو</button></div>';
+        '<div class="sub" style="margin-top:6px;line-height:1.8">الفيديو للمشاهدة داخل التطبيق فقط، واسمك ورقمك ظاهران عليه.</div>' + oChHtml(pl, peBase) + oNoteBox(pl) + oQaBox(pl) + '<button class="btn" data-done="' + esc(pl.id) + '"' + (pl.q && pl.q.length ? '' : ' data-adv="1"') + '>' + (oDone(oCid, pl.id) ? '✓ مكتمل (اضغط للإلغاء)' : (pl.q && pl.q.length ? 'تمّت المشاهدة ✓' : 'تمّت المشاهدة ✓ والتالي')) + '</button><button class="btn alt" id="oplayx">إغلاق الفيديو</button></div>';
     }
     if (pl) pv += oQuizHtml(pl);
     return (head ? '<div class="name" style="margin:14px 4px 4px">' + head + '</div>' : '') + pv + list.map(function (x, i) {
@@ -1114,7 +1187,7 @@ input:focus{outline:none;border-color:var(--teal)}
     if (oLessons === null) return h + oSkel(3);
     if (!oLessons.length) return h + '<div class="empty">لا توجد دروس في هذه الدورة بعد</div>' + oWaBtn(c);
     if (oAuto) { oAuto = false; var nx = oLessons.filter(function (x) { return !oDone(oCid, x.id); })[0] || oLessons[0]; oPlay = nx.id; }
-    return h + oRenewCard(c) + oProgBar(oLessons) + oPlanCard(c, oLessons) + oMockCard(oLessons) + oBankCard(c, oLessons) + oCertCard(c, oLessons) + oLessonsHtml(oLessons, '') + oWaBtn(c);
+    return h + oRenewCard(c) + oQaFreshCard() + oProgBar(oLessons) + oPlanCard(c, oLessons) + oMockCard(oLessons) + oBankCard(c, oLessons) + oCertCard(c, oLessons) + oLessonsHtml(oLessons, '') + oWaBtn(c);
   }
   function outView() {
     var ic = {home:'<path d="M3 11l9-8 9 8v9a1 1 0 01-1 1h-5v-6H9v6H4a1 1 0 01-1-1z"/>',cs:'<rect x="3" y="5" width="18" height="14" rx="3"/><path d="M10 9l5 3-5 3z"/>',pk:'<path d="M12 3l9 5-9 5-9-5zM3 13l9 5 9-5"/>',nt:'<path d="M4 5a2 2 0 012-2h13v16H6a2 2 0 00-2 2zM4 19a2 2 0 012-2h13"/>',me:'<circle cx="12" cy="8" r="4"/><path d="M4 21c1-5 5-7 8-7s7 2 8 7"/>'};
@@ -1139,7 +1212,7 @@ input:focus{outline:none;border-color:var(--teal)}
       var rest = all.filter(function (c) { return mine.indexOf(c) < 0; }).slice(0, 6);
       var first = mine[0] || all[0];
       h += '<div class="hero2"><small>أهلاً ' + esc(OUT.name || '') + '</small><h2>' + (mine.length ? 'كمّل من حيث وقفت' : 'ابدأ رحلتك اليوم') + '</h2>' + (mine.length && oDoneCount(first.id) ? '<small style="display:block;margin:-6px 0 12px">أنجزت ' + oDoneCount(first.id) + ' دروس في هذه الدورة</small>' : '') + (first ? '<button class="btn" data-auto="' + (mine.length ? '1' : '') + '" data-oc="' + esc(first.id) + '">' + (mine.length ? 'كمّل: ' + esc(first.t) : 'شاهد درساً مجانياً') + '</button>' : '') + '</div>';
-      h += oAnnHtml() + oExpHtml() + oStreakHtml() + oGoalHtml() + oMistCard() + '<button class="inst" data-share="1" style="margin:0 auto 12px">📤 شارك إنجازك</button>';
+      h += oQaHomeCard() + oAnnHtml() + oExpHtml() + oStreakHtml() + oGoalHtml() + oMistCard() + '<button class="inst" data-share="1" style="margin:0 auto 12px">📤 شارك إنجازك</button>';
       if (oCourses === null) h += oSkel(2);
       if (mine.length) h += '<div class="sec">دوراتي</div><div class="grid2">' + mine.map(tile).join('') + '</div>';
       if (rest.length) h += '<div class="sec">اكتشف</div><div class="grid2">' + rest.map(tile).join('') + '</div>';
@@ -1249,8 +1322,10 @@ input:focus{outline:none;border-color:var(--teal)}
     else if (t.dataset.share) { oShare(); return; }
     else if (t.dataset.thm) { oTheme = oIsDark() ? 'light' : 'dark'; try { localStorage.setItem('hl_theme', oTheme); } catch (e) {} oApplyTheme(); render(); return; }
     else if (t.dataset.cert) { oCert(); return; }
+    else if (t.dataset.qasend) { oQaSend(); return; }
+    else if (t.dataset.qarm) { oQaImg = ''; render(); return; }
     else if (t.dataset.st) { oStart = +t.dataset.st || 0; render(); return; }
-    else if (t.dataset.play) { oDay(); oStart = 0; oPlay = t.dataset.play; render(); window.scrollTo(0, 0); }
+    else if (t.dataset.play) { oDay(); oStart = 0; oPlay = t.dataset.play; oQaMarkSeen(oPlay); oQaMsg = ''; render(); window.scrollTo(0, 0); }
     else if (t.id === 'oclose') { oCid = ''; oPlay = ''; oLessons = null; render(); }
     else if (t.dataset.qre) { oQz = { lid: oPlay, ans: {} }; render(); return; }
     else if (t.dataset.qa) {
@@ -1284,6 +1359,9 @@ input:focus{outline:none;border-color:var(--teal)}
   document.getElementById('bell').addEventListener('click', function () { if (!data) return; tab = 'nt'; render(); window.scrollTo(0, 0); });
   app.addEventListener('change', function (ev) {
     if (ev.target.id === 'mon') { month = ev.target.value; render(); }
+    else if (ev.target.id === 'oqf' && ev.target.files && ev.target.files[0]) {
+      oImg(ev.target.files[0]).then(function (d) { oQaImg = d; oQaMsg = ''; render(); }).catch(function () { oQaImg = ''; oQaMsg = 'تعذّر قراءة الصورة. جرّب صورة أخرى.'; render(); });
+    }
     else if (ev.target.id === 'orc' && ev.target.files && ev.target.files[0]) {
       oCap(); oMsg = 'جارٍ تجهيز الصورة...'; render();
       oImg(ev.target.files[0]).then(function (d) { oRcpt = d; oMsg = ''; render(); }).catch(function () { oRcpt = ''; oMsg = 'تعذّر قراءة الصورة. جرّب صورة أخرى.'; render(); });
@@ -1300,7 +1378,7 @@ input:focus{outline:none;border-color:var(--teal)}
         FSM = m[1]; MA = m[2]; AUTH = MA.getAuth(a);
         try { FS = FSM.initializeFirestore(a, { localCache: FSM.persistentLocalCache({ tabManager: FSM.persistentMultipleTabManager() }) }); } catch (e) { FS = FSM.getFirestore(a); }
         MA.onAuthStateChanged(AUTH, function (u) {
-          if (!u) { stopWatch(); data = null; OUT = null; oMode = ''; oCid = ''; oName = ''; oPhone = ''; oCourses = null; oSubs = {}; oLessons = null; render(); return; }
+          if (!u) { stopWatch(); data = null; OUT = null; oMode = ''; oCid = ''; oName = ''; oPhone = ''; oCourses = null; oSubs = {}; oLessons = null; oQa = null; oQaTxt = ''; oQaImg = ''; oQaMsg = ''; render(); return; }
           var em = String(u.email || '').toLowerCase();
           if (STAFF.indexOf(em) >= 0) { err = 'هذا التطبيق للطلاب فقط. استخدم تطبيق الإدارة.'; MA.signOut(AUTH); return; }
           if (/@out\.alhilali\.app$/.test(em)) { stopWatch(); data = null; loadOut(em.split('@')[0]); render(); return; }
