@@ -71,6 +71,9 @@ button:active{transform:scale(.97)}
 .vwrap iframe{position:absolute;top:0;left:0;width:100%;height:100%;border:0}
 .wm{position:absolute;z-index:3;pointer-events:none;color:rgba(255,255,255,.55);font-size:13px;font-weight:bold;text-shadow:0 0 3px #000;white-space:nowrap;direction:ltr;animation:wmv 18s linear infinite}
 .wb{position:absolute;top:0;right:0;width:70px;height:64px;z-index:4;background:transparent}
+.vfs{position:absolute;z-index:5;top:50%;right:6px;transform:translateY(-50%);width:auto;margin:0;padding:7px 11px;border:0;border-radius:999px;background:rgba(0,0,0,.55);color:#fff;font-size:13px;font-weight:bold}
+.vwrap.big{position:fixed;top:0;left:0;right:0;bottom:0;width:100%;height:100%;padding-top:0;margin:0;border-radius:0;z-index:100}
+.vwrap.big .vfs{top:calc(12px + env(safe-area-inset-top,0px));transform:none;right:12px}
 .wm2{animation-duration:23s;animation-delay:-9s;color:rgba(255,255,255,.4)}
 @keyframes wmv{0%{top:8%;left:5%}25%{top:70%;left:40%}50%{top:35%;left:60%}75%{top:75%;left:8%}100%{top:8%;left:5%}}
 
@@ -208,6 +211,7 @@ input:focus{outline:none;border-color:var(--teal)}
 <main id="app"><div class="empty">جارٍ التحميل...</div></main>
 
 <script>
+document.addEventListener('fullscreenchange',function(){if(!document.fullscreenElement){var v=document.querySelector('.vwrap.big');if(v){v.classList.remove('big');document.body.style.overflow='';var b=v.querySelector('#ofs');if(b)b.textContent='⛶ تكبير';}}});
 (function () {
   try { if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(function () {}); } catch (e) {}
   var PLATFORM = true;
@@ -1164,7 +1168,7 @@ input:focus{outline:none;border-color:var(--teal)}
     var peBase = pe; if (pe && oStart > 0 && pe.indexOf('youtube-nocookie') > -1) pe += '&start=' + oStart + '&autoplay=1';
     if (pl && pe) {
       var wm = esc((OUT.name || '') + ' · ' + OUT.phone);
-      pv = '<div class="card"><div class="name">' + esc(pl.t) + '</div><div class="vwrap"><iframe src="' + esc(pe) + '" allow="encrypted-media; picture-in-picture" referrerpolicy="strict-origin-when-cross-origin"></iframe><div class="wm">' + wm + '</div><div class="wm wm2">' + wm + '</div>' + (pe.indexOf('https://drive.google.com/') === 0 ? '<div class="wb"></div>' : '') + '</div>' +
+      pv = '<div class="card"><div class="name">' + esc(pl.t) + '</div><div class="vwrap"><iframe src="' + esc(pe) + '" allow="encrypted-media; picture-in-picture" referrerpolicy="strict-origin-when-cross-origin"></iframe><button class="vfs" id="ofs" type="button">⛶ تكبير</button><div class="wm">' + wm + '</div><div class="wm wm2">' + wm + '</div>' + (pe.indexOf('https://drive.google.com/') === 0 ? '<div class="wb"></div>' : '') + '</div>' +
         '<div class="sub" style="margin-top:6px;line-height:1.8">الفيديو للمشاهدة داخل التطبيق فقط، واسمك ورقمك ظاهران عليه.</div>' + oChHtml(pl, peBase) + oNoteBox(pl) + oQaBox(pl) + '<button class="btn" data-done="' + esc(pl.id) + '"' + (pl.q && pl.q.length ? '' : ' data-adv="1"') + '>' + (oDone(oCid, pl.id) ? '✓ مكتمل (اضغط للإلغاء)' : (pl.q && pl.q.length ? 'تمّت المشاهدة ✓' : 'تمّت المشاهدة ✓ والتالي')) + '</button><button class="btn alt" id="oplayx">إغلاق الفيديو</button></div>';
     }
     if (pl) pv += oQuizHtml(pl);
@@ -1287,6 +1291,18 @@ input:focus{outline:none;border-color:var(--teal)}
     else if (t.id === 'oback') { oCap(); oMode = ''; err = ''; render(); }
     else if (t.id === 'ogo') doOut();
     else if (t.id === 'osend') oSendReq();
+    else if (t.id === 'ofs') {
+      var vw = t.closest('.vwrap'); if (!vw) return;
+      var on = !vw.classList.contains('big');
+      vw.classList.toggle('big', on);
+      document.body.style.overflow = on ? 'hidden' : '';
+      t.textContent = on ? '✕ تصغير' : '⛶ تكبير';
+      try {
+        if (on) { var rf = vw.requestFullscreen || vw.webkitRequestFullscreen; if (rf) rf.call(vw); }
+        else if (document.fullscreenElement || document.webkitFullscreenElement) { (document.exitFullscreen || document.webkitExitFullscreen).call(document); }
+      } catch (e) {}
+      return;
+    }
     else if (t.id === 'oplayx') { oPlay = ''; render(); }
     else if (t.dataset.code) { oApplyCode(t.dataset.code); return; }
     else if (t.dataset.mist) {
